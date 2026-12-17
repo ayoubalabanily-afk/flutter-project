@@ -1,3 +1,4 @@
+
 name: Extract MISHWAR Archive
 
 on:
@@ -39,12 +40,15 @@ jobs:
             SOURCE_DIR="$TEMP_DIR"
           fi
 
-          echo "Extracted source: $SOURCE_DIR"
+          echo "Source directory: $SOURCE_DIR"
 
-          rsync -a \
-            --exclude='/.github/workflows/***' \
-            "$SOURCE_DIR"/ ./
+          # Never import archived GitHub workflows.
+          rm -rf "$SOURCE_DIR/.github"
 
+          # Copy all remaining project files.
+          rsync -a "$SOURCE_DIR"/ ./
+
+          # Remove the original archive after extraction.
           rm "$ZIP_FILE"
 
       - name: Commit extracted project
@@ -57,10 +61,14 @@ jobs:
 
           git add -A
 
+          # Protect all existing GitHub workflow files.
+          git reset -- .github
+
           if git diff --cached --quiet; then
-            echo "No changes to commit."
+            echo "No project changes to commit."
             exit 0
           fi
 
           git commit -m "Extract MISHWAR project archive"
+
           git push
