@@ -1,0 +1,80 @@
+name: MISHWAR Android APK Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mishwar-android-release
+  cancel-in-progress: false
+
+jobs:
+  build-android:
+    name: Build and Upload Android APK
+    runs-on: ubuntu-24.04
+
+    defaults:
+      run:
+        working-directory: apps/mobile
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+
+      - name: Show Flutter version
+        run: flutter --version
+
+      - name: Install Material UI dependency
+        run: flutter pub add material_ui:^1.14.0
+
+      - name: Migrate deprecated Material imports
+        run: dart fix --apply --code=migrate_design_widgets
+
+      - name: Generate localizations
+        run: flutter gen-l10n
+
+      - name: Analyze Flutter code
+        run: flutter analyze
+
+      - name: Run Flutter tests
+        shell: bash
+        run: |
+          if [ -d test ] && find test -name '*_test.dart' -print -quit | grep -q .; then
+            flutter test
+          else
+            echo "::warning::No Flutter tests found. Test execution was skipped."
+          fi
+
+      - name: Build Release APK
+        env:
+          MAPBOX_ACCESS_TOKEN: ${{ secrets.MAPBOX_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$MAPBOX_ACCESS_TOKEN" ]; then
+            echo "::warning::MAPBOX_ACCESS_TOKEN is missing. Mapbox may not load in the APK."
+          fi
+
+          flutter build apk --release \
+            --dart-define=MAPBOX_ACCESS_TOKEN="$MAPBOX_ACCESS_TOKEN"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MISHWAR-Android-APK
+          path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
