@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart' as geo;
 
 import '../../data/models/location_point.dart';
