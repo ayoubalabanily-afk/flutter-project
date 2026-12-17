@@ -1,0 +1,14 @@
+{
+  "name": "mishwar",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@9.15.9",
+  "scripts": {
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down",
+    "backend:dev": "pnpm --filter backend start:dev"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,31 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+
+import { PrismaModule } from './prisma/prisma.module';
+import { HealthController } from './health.controller';
+import { AuthModule } from './auth/auth.module';
+import { DriverApplicationsModule } from './driver-applications/driver-applications.module';
+import { DriverPresenceModule } from './driver-presence/driver-presence.module';
+import { RidesModule } from './rides/rides.module';
+import { OutboxModule } from './outbox/outbox.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: ['.env', '../../.env'],
+    }),
+    ThrottlerModule.forRoot([{ ttl: 60000, limit: 60 }]),
+    PrismaModule,
+    AuthModule,
+    DriverApplicationsModule,
+    DriverPresenceModule,
+    RidesModule,
+    OutboxModule,
+  ],
+  controllers: [HealthController],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+})
+export class AppModule {}

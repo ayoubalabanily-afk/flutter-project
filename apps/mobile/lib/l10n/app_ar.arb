@@ -1,0 +1,18 @@
+{
+  "@@locale": "ar",
+  "appName": "مشوار",
+  "welcome": "مرحباً بك في مشوار",
+  "continueText": "متابعة",
+  "cancel": "إلغاء",
+  "confirm": "تأكيد",
+  "retry": "إعادة المحاولة",
+  "loading": "جاري التحميل",
+  "error": "حدث خطأ غير متوقع",
+  "networkError": "تحقق من اتصالك بالإنترنت",
+  "passenger": "راكب",
+  "driver": "سائق",
+  "trip": "رحلة",
+  "tripHistory": "سجل الرحلات",
+  "profile": "الملف الشخصي",
+  "settings": "الإعدادات"
+}
