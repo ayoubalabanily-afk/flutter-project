@@ -14,6 +14,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Extract project archive
         shell: bash
@@ -42,16 +44,16 @@ jobs:
 
           echo "Source directory: $SOURCE_DIR"
 
-          # Never import archived GitHub workflows.
+          # Exclude archived GitHub workflows.
           rm -rf "$SOURCE_DIR/.github"
 
-          # Copy all remaining project files.
+          # Copy project files into repository root.
           rsync -a "$SOURCE_DIR"/ ./
 
-          # Remove the original archive after extraction.
+          # Remove archive after extraction.
           rm "$ZIP_FILE"
 
-      - name: Commit extracted project
+      - name: Commit and push extracted project
         shell: bash
         run: |
           set -euo pipefail
@@ -61,7 +63,7 @@ jobs:
 
           git add -A
 
-          # Protect all existing GitHub workflow files.
+          # Protect existing workflow files.
           git reset -- .github
 
           if git diff --cached --quiet; then
@@ -71,4 +73,8 @@ jobs:
 
           git commit -m "Extract MISHWAR project archive"
 
-          git push
+          # Synchronize with the latest remote branch.
+          git fetch origin main
+          git rebase origin/main
+
+          git push origin main
