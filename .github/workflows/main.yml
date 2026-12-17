@@ -26,7 +26,7 @@ jobs:
           TEMP_DIR="$RUNNER_TEMP/mishwar-extract"
 
           if [ ! -f "$ZIP_FILE" ]; then
-            echo "Archive not found: $ZIP_FILE"
+            echo "ERROR: Archive not found: $ZIP_FILE"
             exit 1
           fi
 
@@ -42,18 +42,18 @@ jobs:
             SOURCE_DIR="$TEMP_DIR"
           fi
 
-          echo "Source directory: $SOURCE_DIR"
+          echo "Extracting from: $SOURCE_DIR"
 
           # Exclude archived GitHub workflows.
           rm -rf "$SOURCE_DIR/.github"
 
-          # Copy project files into repository root.
+          # Copy all project files.
           rsync -a "$SOURCE_DIR"/ ./
 
-          # Remove archive after extraction.
+          # Remove uploaded archive.
           rm "$ZIP_FILE"
 
-      - name: Commit and push extracted project
+      - name: Commit and push project
         shell: bash
         run: |
           set -euo pipefail
@@ -63,7 +63,7 @@ jobs:
 
           git add -A
 
-          # Protect existing workflow files.
+          # Preserve current workflow configuration.
           git reset -- .github
 
           if git diff --cached --quiet; then
@@ -73,7 +73,7 @@ jobs:
 
           git commit -m "Extract MISHWAR project archive"
 
-          # Synchronize with the latest remote branch.
+          # Synchronize before pushing.
           git fetch origin main
           git rebase origin/main
 
