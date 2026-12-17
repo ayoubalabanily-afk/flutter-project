@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
 import '../../../../core/config/app_config.dart';
@@ -139,7 +139,6 @@ class _MapLocationPickerScreenState
               onMapCreated: _onMapCreated,
             ),
           ),
-
           SafeArea(
             child: Align(
               alignment: Alignment.topRight,
@@ -162,7 +161,6 @@ class _MapLocationPickerScreenState
               ),
             ),
           ),
-
           const IgnorePointer(
             child: Center(
               child: Padding(
@@ -182,7 +180,6 @@ class _MapLocationPickerScreenState
               ),
             ),
           ),
-
           Positioned(
             top: MediaQuery.of(context).padding.top + 76,
             left: 24,
@@ -216,7 +213,6 @@ class _MapLocationPickerScreenState
               ),
             ),
           ),
-
           Positioned(
             left: 18,
             right: 18,
@@ -290,7 +286,6 @@ class _MapLocationPickerScreenState
               ),
             ),
           ),
-
           if (!_isMapReady)
             const Positioned.fill(
               child: IgnorePointer(
