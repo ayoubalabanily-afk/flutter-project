@@ -1,20 +1,59 @@
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
 
 class WalletScreen extends StatelessWidget {
-  const WalletScreen({super.key});
+  const WalletScreen({
+    super.key,
+    this.balance,
+    this.isWalletEnabled = false,
+    this.onChargeTap,
+  });
 
-  void _showPaymentUnavailable(BuildContext context) {
+  final double? balance;
+  final bool isWalletEnabled;
+  final VoidCallback? onChargeTap;
+
+  void _handleChargeTap(BuildContext context) {
+    if (onChargeTap != null) {
+      onChargeTap!();
+      return;
+    }
+
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        const SnackBar(
-          content: Text(
-            'خدمة الدفع الإلكتروني غير مفعّلة حالياً',
-            textAlign: TextAlign.right,
-          ),
+        SnackBar(
           behavior: SnackBarBehavior.floating,
+          backgroundColor: _WalletColors.navy,
+          margin: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          content: const Directionality(
+            textDirection: TextDirection.rtl,
+            child: Row(
+              children: [
+                Icon(
+                  Icons.info_outline_rounded,
+                  color: _WalletColors.mint,
+                  size: 21,
+                ),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'خدمة الدفع الإلكتروني غير مفعّلة حالياً',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       );
   }
@@ -26,38 +65,62 @@ class WalletScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: AppColors.background,
         appBar: AppBar(
+          backgroundColor: AppColors.background,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          centerTitle: false,
+          leadingWidth: 68,
+          titleSpacing: 4,
+          leading: const _WalletBackButton(),
           title: const Text(
             'المحفظة',
             style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
             ),
-          ),
-          leading: IconButton(
-            onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.arrow_back_rounded),
-            tooltip: 'رجوع',
           ),
         ),
         body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _BalanceCard(
-                  onChargeTap: () => _showPaymentUnavailable(context),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: SingleChildScrollView(
+                physics: const ClampingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _WalletReveal(
+                      order: 0,
+                      child: _BalanceCard(
+                        balance: balance,
+                        isWalletEnabled: isWalletEnabled,
+                        onChargeTap: () => _handleChargeTap(context),
+                      ),
+                    ),
+                    const SizedBox(height: 30),
+                    const _WalletReveal(
+                      order: 1,
+                      child: _SectionHeader(
+                        title: 'سجل الشحن',
+                        subtitle: 'تابع عمليات شحن محفظتك',
+                      ),
+                    ),
+                    const SizedBox(height: 15),
+                    const _WalletReveal(
+                      order: 2,
+                      child: _EmptyTransactions(),
+                    ),
+                    const SizedBox(height: 22),
+                    const _WalletReveal(
+                      order: 3,
+                      child: _PaymentInformation(),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 28),
-                const _SectionHeader(
-                  title: 'سجل الشحن',
-                  subtitle: 'تابع عمليات شحن محفظتك',
-                ),
-                const SizedBox(height: 14),
-                const _EmptyTransactions(),
-                const SizedBox(height: 24),
-                const _PaymentInformation(),
-              ],
+              ),
             ),
           ),
         ),
@@ -66,148 +129,295 @@ class WalletScreen extends StatelessWidget {
   }
 }
 
+// ───────────────────── ألوان المحفظة ─────────────────────
+
+class _WalletColors {
+  const _WalletColors._();
+
+  static const Color navy = Color(0xFF102A3D);
+  static const Color navyLight = Color(0xFF1B4057);
+  static const Color mint = Color(0xFF75D2C5);
+  static const Color mintSoft = Color(0xFFEDF7F5);
+  static const Color muted = Color(0xFFB9CBD4);
+  static const Color amber = Color(0xFFFFD18A);
+}
+
+// ───────────────────── حركة الظهور ─────────────────────
+
+class _WalletReveal extends StatelessWidget {
+  const _WalletReveal({
+    required this.order,
+    required this.child,
+  });
+
+  final int order;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: Duration(milliseconds: 380 + order * 90),
+      curve: Curves.easeOutCubic,
+      child: child,
+      builder: (context, value, child) {
+        return Opacity(
+          opacity: value,
+          child: Transform.translate(
+            offset: Offset(0, (1 - value) * 12),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ───────────────────── زر الرجوع ─────────────────────
+
+class _WalletBackButton extends StatelessWidget {
+  const _WalletBackButton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(
+        start: 20,
+        top: 6,
+        bottom: 6,
+      ),
+      child: Tooltip(
+        message: 'رجوع',
+        child: Material(
+          color: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(
+              color: AppColors.border,
+              width: 1,
+            ),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => Navigator.of(context).maybePop(),
+            child: const SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(
+                Icons.arrow_forward_rounded,
+                size: 22,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ───────────────────── بطاقة الرصيد ─────────────────────
+
 class _BalanceCard extends StatelessWidget {
   const _BalanceCard({
+    required this.balance,
+    required this.isWalletEnabled,
     required this.onChargeTap,
   });
 
+  final double? balance;
+  final bool isWalletEnabled;
   final VoidCallback onChargeTap;
 
   @override
   Widget build(BuildContext context) {
+    final bool hasBalance = balance != null;
+    final String amount = hasBalance
+        ? balance!.toStringAsFixed(2)
+        : '— — —';
+
     return Container(
-      padding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: const Color(0xFF172F43),
-        borderRadius: BorderRadius.circular(26),
+        gradient: const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [
+            _WalletColors.navyLight,
+            _WalletColors.navy,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(36),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.07),
+        ),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x1A172F43),
-            blurRadius: 20,
-            offset: Offset(0, 9),
+            color: Color(0x28102A3D),
+            blurRadius: 28,
+            offset: Offset(0, 13),
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Stack(
         children: [
-          Row(
-            children: [
-              Container(
-                width: 43,
-                height: 43,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(
-                  Icons.account_balance_wallet_rounded,
-                  color: Color(0xFF75D2C5),
-                  size: 23,
-                ),
-              ),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Text(
-                  'رصيد المحفظة',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: const Text(
-                  'غير متاح',
-                  style: TextStyle(
-                    color: Color(0xFFFFD18A),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 26),
-          const Text(
-            'الرصيد الحالي',
-            style: TextStyle(
-              color: Color(0xFFB8C8D2),
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
+          Positioned(
+            top: -75,
+            left: -55,
+            child: _DecorativeCircle(
+              size: 190,
+              color: _WalletColors.mint.withValues(alpha: 0.09),
             ),
           ),
-          const SizedBox(height: 9),
-          const Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '— — —',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 34,
-                  fontWeight: FontWeight.w700,
-                  height: 1.2,
-                  letterSpacing: 1,
+          Positioned(
+            bottom: -105,
+            right: -55,
+            child: _DecorativeCircle(
+              size: 220,
+              color: Colors.white.withValues(alpha: 0.035),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 25, 24, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: _WalletColors.mint.withValues(alpha: 0.13),
+                        borderRadius: BorderRadius.circular(17),
+                        border: Border.all(
+                          color: _WalletColors.mint.withValues(alpha: 0.20),
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.account_balance_wallet_rounded,
+                        color: _WalletColors.mint,
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text(
+                        'رصيد المحفظة',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    _WalletStatus(isActive: isWalletEnabled),
+                  ],
                 ),
-              ),
-              SizedBox(width: 9),
-              Padding(
-                padding: EdgeInsets.only(bottom: 5),
-                child: Text(
-                  'د.ل',
+                const SizedBox(height: 32),
+                const Text(
+                  'الرصيد الحالي',
                   style: TextStyle(
-                    color: Color(0xFFB8C8D2),
-                    fontSize: 15,
+                    color: _WalletColors.muted,
+                    fontSize: 13,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'سيظهر رصيدك بعد ربط المحفظة بالخدمة.',
-            style: TextStyle(
-              color: Color(0xFFB8C8D2),
-              fontSize: 12,
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: 25),
-          SizedBox(
-            width: double.infinity,
-            height: 54,
-            child: FilledButton.icon(
-              onPressed: onChargeTap,
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF75D2C5),
-                foregroundColor: const Color(0xFF102B3B),
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(15),
+                const SizedBox(height: 9),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          amount,
+                          textDirection: TextDirection.ltr,
+                          maxLines: 1,
+                          style: TextStyle(
+                            color: Colors.white.withValues(
+                              alpha: hasBalance ? 1 : 0.75,
+                            ),
+                            fontSize: 39,
+                            fontWeight: FontWeight.w800,
+                            height: 1.15,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    const Text(
+                      'د.ل',
+                      style: TextStyle(
+                        color: _WalletColors.muted,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              icon: const Icon(
-                Icons.add_circle_outline_rounded,
-                size: 21,
-              ),
-              label: const Text(
-                'شحن المحفظة',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      isWalletEnabled
+                          ? Icons.check_circle_outline_rounded
+                          : Icons.lock_outline_rounded,
+                      size: 16,
+                      color: _WalletColors.muted,
+                    ),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        isWalletEnabled
+                            ? 'المحفظة مفعّلة.'
+                            : 'سيظهر رصيدك بعد ربط المحفظة بالخدمة.',
+                        style: const TextStyle(
+                          color: _WalletColors.muted,
+                          fontSize: 12,
+                          height: 1.6,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
+                const SizedBox(height: 23),
+                Container(
+                  height: 1,
+                  color: Colors.white.withValues(alpha: 0.10),
+                ),
+                const SizedBox(height: 21),
+                SizedBox(
+                  width: double.infinity,
+                  height: 58,
+                  child: FilledButton.icon(
+                    onPressed: onChargeTap,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _WalletColors.mint,
+                      foregroundColor: _WalletColors.navy,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                    ),
+                    icon: const Icon(
+                      Icons.add_circle_outline_rounded,
+                      size: 22,
+                    ),
+                    label: const Text(
+                      'شحن المحفظة',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -215,6 +425,81 @@ class _BalanceCard extends StatelessWidget {
     );
   }
 }
+
+class _DecorativeCircle extends StatelessWidget {
+  const _DecorativeCircle({
+    required this.size,
+    required this.color,
+  });
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: color,
+        ),
+      ),
+    );
+  }
+}
+
+class _WalletStatus extends StatelessWidget {
+  const _WalletStatus({required this.isActive});
+
+  final bool isActive;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color color = isActive
+        ? _WalletColors.mint
+        : _WalletColors.amber;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 11,
+        vertical: 7,
+      ),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(
+          color: color.withValues(alpha: 0.30),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            isActive ? 'نشط' : 'غير متاح',
+            style: TextStyle(
+              color: color,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ───────────────────── عنوان سجل الشحن ─────────────────────
 
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader({
@@ -227,29 +512,46 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
       children: [
-        Text(
-          title,
-          style: const TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
+        Container(
+          width: 4,
+          height: 40,
+          decoration: BoxDecoration(
+            color: AppColors.primary,
+            borderRadius: BorderRadius.circular(8),
           ),
         ),
-        const SizedBox(height: 5),
-        Text(
-          subtitle,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
-            fontSize: 12,
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 12,
+                ),
+              ),
+            ],
           ),
         ),
       ],
     );
   }
 }
+
+// ───────────────────── سجل الشحن الفارغ ─────────────────────
 
 class _EmptyTransactions extends StatelessWidget {
   const _EmptyTransactions();
@@ -259,49 +561,66 @@ class _EmptyTransactions extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(
-        horizontal: 20,
-        vertical: 28,
+        horizontal: 22,
+        vertical: 32,
       ),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(30),
         border: Border.all(
           color: AppColors.border,
           width: 1,
         ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x08000000),
+            blurRadius: 20,
+            offset: Offset(0, 7),
+          ),
+        ],
       ),
       child: Column(
         children: [
           Container(
-            width: 62,
-            height: 62,
+            width: 88,
+            height: 88,
+            alignment: Alignment.center,
             decoration: const BoxDecoration(
-              color: Color(0xFFEEF6F5),
+              color: _WalletColors.mintSoft,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
-              Icons.receipt_long_rounded,
-              color: AppColors.primary,
-              size: 29,
+            child: Container(
+              width: 64,
+              height: 64,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.08),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.receipt_long_rounded,
+                color: AppColors.primary,
+                size: 30,
+              ),
             ),
           ),
-          const SizedBox(height: 15),
+          const SizedBox(height: 19),
           const Text(
             'لا توجد عمليات شحن',
             style: TextStyle(
               color: AppColors.textPrimary,
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(height: 7),
+          const SizedBox(height: 8),
           const Text(
             'ستظهر هنا تفاصيل عمليات الشحن\nبعد توفر خدمة المحفظة.',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: AppColors.textSecondary,
-              fontSize: 12,
-              height: 1.7,
+              fontSize: 12.5,
+              height: 1.8,
             ),
           ),
         ],
@@ -310,27 +629,40 @@ class _EmptyTransactions extends StatelessWidget {
   }
 }
 
+// ───────────────────── طريقة الشحن ─────────────────────
+
 class _PaymentInformation extends StatelessWidget {
   const _PaymentInformation();
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(17),
+      padding: const EdgeInsets.all(19),
       decoration: BoxDecoration(
-        color: const Color(0xFFEEF6F5),
-        borderRadius: BorderRadius.circular(18),
+        color: _WalletColors.mintSoft,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(
+          color: AppColors.primary.withValues(alpha: 0.10),
+        ),
       ),
-      child: const Row(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            Icons.credit_card_rounded,
-            color: AppColors.primary,
-            size: 23,
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Icon(
+              Icons.credit_card_rounded,
+              color: AppColors.primary,
+              size: 23,
+            ),
           ),
-          SizedBox(width: 12),
-          Expanded(
+          const SizedBox(width: 13),
+          const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -339,16 +671,16 @@ class _PaymentInformation extends StatelessWidget {
                   style: TextStyle(
                     color: AppColors.textPrimary,
                     fontSize: 14,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-                SizedBox(height: 5),
+                SizedBox(height: 6),
                 Text(
                   'الدفع الإلكتروني فقط. ستتوفر عملية الشحن بعد ربط مزود الدفع الإلكتروني.',
                   style: TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 12,
-                    height: 1.6,
+                    height: 1.7,
                   ),
                 ),
               ],
