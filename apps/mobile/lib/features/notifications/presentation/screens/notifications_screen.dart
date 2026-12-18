@@ -3,148 +3,193 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
 
+class NotificationItem {
+  const NotificationItem({
+    required this.title,
+    required this.body,
+    required this.date,
+  });
+
+  final String title;
+  final String body;
+  final DateTime date;
+}
+
 class NotificationsScreen extends StatelessWidget {
-  const NotificationsScreen({super.key});
+  const NotificationsScreen({
+    super.key,
+    this.notifications = const [],
+  });
+
+  /// تستقبل الإشعارات الحقيقية من API أو State Management.
+  final List<NotificationItem> notifications;
+
+  static const Color _backgroundColor = Color(0xFFFFFFFF);
+  static const Color _dividerColor = Color(0xFFF0F1F1);
+  static const Color _textColor = Color(0xFF202B2A);
+  static const Color _secondaryTextColor = Color(0xFF858F8D);
 
   @override
   Widget build(BuildContext context) {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: _backgroundColor,
         appBar: AppBar(
-          backgroundColor: AppColors.background,
+          toolbarHeight: 66,
+          backgroundColor: Colors.white,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
           scrolledUnderElevation: 0,
-          leadingWidth: 68,
-          titleSpacing: 4,
-          leading: const _NotificationsBackButton(),
+          centerTitle: true,
           title: const Text(
             'الإشعارات',
             style: TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 22,
+              color: _textColor,
+              fontSize: 21,
               fontWeight: FontWeight.w800,
+              letterSpacing: -0.3,
+            ),
+          ),
+          leadingWidth: 64,
+          leading: IconButton(
+            onPressed: () => Navigator.of(context).maybePop(),
+            splashRadius: 24,
+            icon: const Icon(
+              Icons.chevron_right_rounded,
+              color: _textColor,
+              size: 34,
+            ),
+          ),
+          bottom: const PreferredSize(
+            preferredSize: Size.fromHeight(7),
+            child: Divider(
+              height: 7,
+              thickness: 7,
+              color: _dividerColor,
             ),
           ),
         ),
         body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const _NotificationsIntro(),
-                    const SizedBox(height: 24),
-                    const Expanded(
-                      child: _EmptyNotifications(),
-                    ),
-                    const SizedBox(height: 18),
-                    const _NotificationsFooter(),
-                  ],
+          top: false,
+          child: notifications.isEmpty
+              ? const _EmptyNotifications()
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(17, 20, 17, 28),
+                  itemCount: notifications.length,
+                  separatorBuilder: (_, __) =>
+                      const SizedBox(height: 15),
+                  itemBuilder: (context, index) {
+                    return _NotificationCard(
+                      item: notifications[index],
+                    );
+                  },
                 ),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }
 }
 
-// ───────────────────── زر الرجوع ─────────────────────
+class _NotificationCard extends StatelessWidget {
+  const _NotificationCard({
+    required this.item,
+  });
 
-class _NotificationsBackButton extends StatelessWidget {
-  const _NotificationsBackButton();
+  final NotificationItem item;
 
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(
-        start: 20,
-        top: 6,
-        bottom: 6,
-      ),
-      child: Material(
-        color: AppColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: AppColors.border),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => Navigator.of(context).maybePop(),
-          child: const SizedBox(
-            width: 44,
-            height: 44,
-            child: Icon(
-              Icons.arrow_forward_rounded,
-              size: 22,
-              color: AppColors.textPrimary,
-            ),
-          ),
-        ),
-      ),
-    );
+  static const List<String> _months = [
+    'يناير',
+    'فبراير',
+    'مارس',
+    'أبريل',
+    'مايو',
+    'يونيو',
+    'يوليو',
+    'أغسطس',
+    'سبتمبر',
+    'أكتوبر',
+    'نوفمبر',
+    'ديسمبر',
+  ];
+
+  String _formatDate(DateTime date) {
+    final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+    final minute = date.minute.toString().padLeft(2, '0');
+    final period = date.hour >= 12 ? 'م' : 'ص';
+
+    return '${date.day} ${_months[date.month - 1]}، $hour:$minute $period';
   }
-}
-
-// ───────────────────── مقدمة الإشعارات ─────────────────────
-
-class _NotificationsIntro extends StatelessWidget {
-  const _NotificationsIntro();
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(20),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(19, 17, 19, 14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: AppColors.border),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(19),
+        border: Border.all(
+          color: const Color(0xFFF0F2F1),
+          width: 1,
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0D172B28),
+            blurRadius: 13,
+            spreadRadius: 0,
+            offset: Offset(0, 4),
+          ),
+        ],
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 54,
-            height: 54,
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: const Icon(
-              Icons.notifications_active_rounded,
-              color: AppColors.primary,
-              size: 27,
+          Text(
+            item.title,
+            textAlign: TextAlign.right,
+            style: const TextStyle(
+              color: Color(0xFF202B2A),
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              height: 1.5,
             ),
           ),
-          const SizedBox(width: 15),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'ابقَ على اطلاع',
-                  style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
+          const SizedBox(height: 7),
+          Text(
+            item.body,
+            textAlign: TextAlign.right,
+            style: const TextStyle(
+              color: Color(0xFF505B59),
+              fontSize: 14.5,
+              fontWeight: FontWeight.w400,
+              height: 1.75,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.access_time_rounded,
+                    size: 14,
+                    color: Color(0xFFADB6B3),
                   ),
-                ),
-                SizedBox(height: 5),
-                Text(
-                  'ستصلك هنا تحديثات رحلاتك وتنبيهات مشوار.',
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 12,
-                    height: 1.6,
+                  const SizedBox(width: 5),
+                  Text(
+                    _formatDate(item.date),
+                    style: const TextStyle(
+                      color: Color(0xFF9AA4A1),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -152,141 +197,97 @@ class _NotificationsIntro extends StatelessWidget {
     );
   }
 }
-
-// ───────────────────── الحالة الفارغة ─────────────────────
 
 class _EmptyNotifications extends StatelessWidget {
   const _EmptyNotifications();
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 24,
-        vertical: 32,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(32),
-        border: Border.all(
-          color: AppColors.border,
-          width: 1,
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x080F2333),
-            blurRadius: 22,
-            offset: Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 126,
-            height: 126,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.055),
-              shape: BoxShape.circle,
-            ),
-            child: Container(
-              width: 94,
-              height: 94,
-              alignment: Alignment.center,
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 104,
+              height: 104,
               decoration: BoxDecoration(
                 color: AppColors.primary.withValues(alpha: 0.09),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
-                Icons.notifications_none_rounded,
-                color: AppColors.primary,
-                size: 49,
-              ),
-            ),
-          ),
-          const SizedBox(height: 25),
-          const Text(
-            'لا توجد إشعارات حالياً',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            'عندما يكون لديك تحديث جديد عن رحلاتك أو حسابك،\nستظهر تفاصيله هنا.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 13,
-              height: 1.9,
-            ),
-          ),
-          const SizedBox(height: 22),
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 9,
-            ),
-            decoration: BoxDecoration(
-              color: AppColors.background,
-              borderRadius: BorderRadius.circular(30),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.check_circle_outline_rounded,
-                  color: AppColors.primary,
-                  size: 17,
-                ),
-                SizedBox(width: 7),
-                Text(
-                  'أنت على اطلاع',
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+              child: Center(
+                child: Container(
+                  width: 76,
+                  height: 76,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.10),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.notifications_none_rounded,
+                    color: AppColors.primary,
+                    size: 39,
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
-        ],
+            const SizedBox(height: 25),
+            const Text(
+              'لا توجد إشعارات حالياً',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Color(0xFF202B2A),
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              'ستظهر هنا تحديثات رحلاتك ومعلومات حسابك '
+              'وكل ما يهمك في مشوار.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Color(0xFF929C99),
+                fontSize: 14,
+                fontWeight: FontWeight.w400,
+                height: 1.9,
+              ),
+            ),
+            const SizedBox(height: 22),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 17,
+                vertical: 9,
+              ),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF3F8F7),
+                borderRadius: BorderRadius.circular(30),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.check_circle_outline_rounded,
+                    color: AppColors.primary,
+                    size: 17,
+                  ),
+                  SizedBox(width: 7),
+                  Text(
+                    'كل شيء محدث',
+                    style: TextStyle(
+                      color: Color(0xFF71817D),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
-    );
-  }
-}
-
-// ───────────────────── تذييل الشاشة ─────────────────────
-
-class _NotificationsFooter extends StatelessWidget {
-  const _NotificationsFooter();
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(
-          Icons.shield_outlined,
-          color: AppColors.textSecondary.withValues(alpha: 0.7),
-          size: 16,
-        ),
-        const SizedBox(width: 7),
-        const Text(
-          'إشعاراتك وتحديثاتك في مكان واحد',
-          style: TextStyle(
-            color: AppColors.textSecondary,
-            fontSize: 11,
-          ),
-        ),
-      ],
     );
   }
 }
