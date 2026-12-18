@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
+import 'package:mishwar/l10n/app_localizations.dart';
+
 import '../../../../core/config/app_config.dart';
+import '../../../../core/language/language_controller.dart';
 import '../../data/models/location_point.dart';
 import '../../data/services/mapbox_geocoding_service.dart';
 
@@ -51,6 +54,10 @@ class _MapLocationPickerScreenState
 
     if (map == null || _isConfirming) return;
 
+    final strings = AppLocalizations.of(context);
+    final languageCode =
+        LanguageController.instance.locale.languageCode;
+
     setState(() {
       _isConfirming = true;
     });
@@ -66,7 +73,7 @@ class _MapLocationPickerScreenState
           longitude > 180 ||
           latitude < -90 ||
           latitude > 90) {
-        throw const FormatException('إحداثيات غير صالحة');
+        throw FormatException(strings.invalidCoordinates);
       }
 
       MapboxPlace? place;
@@ -75,6 +82,7 @@ class _MapLocationPickerScreenState
         place = await MapboxGeocodingService.reverse(
           longitude: longitude,
           latitude: latitude,
+          languageCode: languageCode,
         );
       } catch (_) {
         // نحتفظ بالإحداثيات حتى لو تعذر جلب العنوان.
@@ -83,8 +91,8 @@ class _MapLocationPickerScreenState
       if (!mounted) return;
 
       final location = LocationPoint(
-        name: place?.name ?? 'موقع محدد على الخريطة',
-        address: place?.fullAddress ?? 'موقع محدد على الخريطة',
+        name: place?.name ?? strings.selectedMapLocation,
+        address: place?.fullAddress ?? strings.selectedMapLocation,
         latitude: latitude,
         longitude: longitude,
         mapboxId: place?.id,
@@ -94,7 +102,7 @@ class _MapLocationPickerScreenState
     } catch (_) {
       if (!mounted) return;
 
-      _showMessage('تعذّر تحديد الموقع. حرّك الخريطة وحاول مجدداً');
+      _showMessage(strings.locationSelectionFailed);
 
       setState(() {
         _isConfirming = false;
@@ -117,6 +125,9 @@ class _MapLocationPickerScreenState
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+
     return Scaffold(
       backgroundColor: Colors.white,
       body: Stack(
@@ -141,7 +152,7 @@ class _MapLocationPickerScreenState
           ),
           SafeArea(
             child: Align(
-              alignment: Alignment.topRight,
+              alignment: AlignmentDirectional.topEnd,
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Material(
@@ -150,9 +161,11 @@ class _MapLocationPickerScreenState
                   elevation: 4,
                   child: IconButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    tooltip: 'رجوع',
-                    icon: const Icon(
-                      Icons.arrow_forward_rounded,
+                    tooltip: strings.backTooltip,
+                    icon: Icon(
+                      isRtl
+                          ? Icons.arrow_forward_rounded
+                          : Icons.arrow_back_rounded,
                       color: _ink,
                       size: 25,
                     ),
@@ -201,10 +214,10 @@ class _MapLocationPickerScreenState
                     ),
                   ],
                 ),
-                child: const Text(
-                  'حرّك الخريطة لتحديد الموقع المطلوب',
+                child: Text(
+                  strings.moveMapToSelectLocation,
                   textAlign: TextAlign.center,
-                  style: TextStyle(
+                  style: const TextStyle(
                     color: _ink,
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
@@ -237,9 +250,9 @@ class _MapLocationPickerScreenState
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text(
-                      'حدد نقطة الموقع',
-                      style: TextStyle(
+                    Text(
+                      strings.selectLocationPoint,
+                      style: const TextStyle(
                         color: _ink,
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
@@ -272,9 +285,9 @@ class _MapLocationPickerScreenState
                                   strokeWidth: 2.3,
                                 ),
                               )
-                            : const Text(
-                                'تأكيد الموقع',
-                                style: TextStyle(
+                            : Text(
+                                strings.confirmLocation,
+                                style: const TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w700,
                                 ),
