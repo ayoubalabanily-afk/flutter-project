@@ -17,7 +17,7 @@
   "settings": "Settings",
   "language": "Language",
   "languageSettings": "Language Settings",
-  "selectLanguage": "Select app language",
+  "selectLanguage": "Select App Language",
   "arabic": "Arabic",
   "english": "English",
   "french": "French",
@@ -33,24 +33,24 @@
   "home": "Home",
   "wallet": "Wallet",
   "notifications": "Notifications",
-  "contactUs": "Contact us",
-  "logout": "Log out",
+  "contactUs": "Contact Us",
+  "logout": "Log Out",
   "myAccount": "My Account",
-  "viewProfile": "View profile",
+  "viewProfile": "View Profile",
   "switchToDriver": "Switch to Driver",
   "locationServiceDisabled": "Location services are disabled. Please enable GPS.",
   "locationPermissionDenied": "Location permission was denied.",
-  "locationPermissionPermanentlyDenied": "Location permission is permanently denied. Please enable it in the app settings.",
-  "currentLocation": "My current location",
-  "currentPassengerLocation": "Passenger's current location",
+  "locationPermissionPermanentlyDenied": "Location permission was permanently denied. Please enable it in the app settings.",
+  "currentLocation": "My Current Location",
+  "currentPassengerLocation": "Passenger's Current Location",
   "searchFailed": "Search failed. Check your connection and try again.",
   "closeTooltip": "Close",
-  "yourDestination": "Your destination",
-  "addDestination": "Add destination",
-  "currentLocationLabel": "Current location",
+  "yourDestination": "Your Destination",
+  "addDestination": "Add Destination",
+  "currentLocationLabel": "Current Location",
   "pickupSearchHint": "Search for a pickup location",
   "destination": "Destination",
-  "extraStop": "Additional stop {number}",
+  "extraStop": "Additional Stop {number}",
   "@extraStop": {
     "placeholders": {
       "number": {
@@ -58,16 +58,100 @@
       }
     }
   },
-  "deleteStop": "Remove stop",
+  "deleteStop": "Delete Stop",
   "homePlace": "Home",
   "workPlace": "Work",
-  "editSavedPlacesHint": "Long press to edit your saved places",
-  "selectOnMap": "Select on map",
+  "editSavedPlacesHint": "Long press to edit your saved addresses",
+  "selectOnMap": "Select on Map",
   "invalidCoordinates": "Invalid coordinates",
-  "selectedMapLocation": "Selected map location",
-  "locationSelectionFailed": "Could not select the location. Move the map and try again.",
+  "selectedMapLocation": "Selected Map Location",
+  "locationSelectionFailed": "Unable to select the location. Move the map and try again.",
   "backTooltip": "Back",
   "moveMapToSelectLocation": "Move the map to select the desired location",
-  "selectLocationPoint": "Select a location point",
-  "confirmLocation": "Confirm location"
+  "selectLocationPoint": "Select Location Point",
+  "confirmLocation": "Confirm Location",
+  "currentLocationError": "Unable to determine your location. Please try again.",
+  "support": "Support",
+  "featureComingSoon": "{feature}: This feature will be implemented in a future update.",
+  "@featureComingSoon": {
+    "placeholders": {
+      "feature": {
+        "type": "String"
+      }
+    }
+  },
+  "destinationPrompt": "Where would you like to go?",
+  "january": "January",
+  "february": "February",
+  "march": "March",
+  "april": "April",
+  "may": "May",
+  "june": "June",
+  "july": "July",
+  "august": "August",
+  "september": "September",
+  "october": "October",
+  "november": "November",
+  "december": "December",
+  "am": "AM",
+  "pm": "PM",
+  "noNotifications": "No notifications yet",
+  "notificationsEmptyDescription": "Your trip updates, account information, and everything important about MISHWAR will appear here.",
+  "allCaughtUp": "You're all caught up",
+  "defaultUserName": "User",
+  "name": "Name",
+  "phoneNumber": "Phone Number",
+  "edit": "Edit",
+  "profilePhoto": "Profile Photo",
+  "allTrips": "All Trips",
+  "rating": "Rating",
+  "years": "Years",
+  "all": "All",
+  "completed": "Completed",
+  "cancelled": "Cancelled",
+  "tripAccessibilityLabel": "Trip {status} from {pickup} to {destination}, price {price} Libyan dinars",
+  "@tripAccessibilityLabel": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      },
+      "pickup": {
+        "type": "String"
+      },
+      "destination": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "price": "Price",
+  "currencyLYD": "LYD",
+  "ratingOutOfFive": "Rating {rating} out of 5",
+  "@ratingOutOfFive": {
+    "placeholders": {
+      "rating": {
+        "type": "String"
+      }
+    }
+  },
+  "noTripsInFilter": "No trips in this category",
+  "noTripsYet": "No trips yet",
+  "tripsFilterEmptyDescription": "Trips in this category will appear here when available.",
+  "tripsEmptyDescription": "Once you take your first trip with MISHWAR, you will easily find its details here.",
+  "paymentServiceUnavailable": "Online payment is currently unavailable.",
+  "topUpHistory": "Top-up History",
+  "topUpHistorySubtitle": "Track your wallet top-up transactions",
+  "walletBalance": "Wallet Balance",
+  "currentBalance": "Current Balance",
+  "walletEnabled": "Wallet is enabled.",
+  "walletPendingActivation": "Your balance will appear here once the wallet service is connected.",
+  "chargeWallet": "Top Up Wallet",
+  "active": "Active",
+  "unavailable": "Unavailable",
+  "noTopUps": "No top-up transactions",
+  "topUpsEmptyDescription": "Your top-up transaction details will appear here\nonce the wallet service becomes available.",
+  "topUpMethod": "Top-up Method",
+  "onlinePaymentOnlyInfo": "Online payment only. Top-ups will become available once an online payment provider is integrated."
 }
