@@ -25,10 +25,31 @@ abstract final class MapboxGeocodingService {
   static const String _baseUrl =
       'https://api.mapbox.com/search/geocode/v6';
 
+  static const Set<String> _supportedLanguages = {
+    'ar',
+    'en',
+    'fr',
+  };
+
+  static String _resolveLanguage(String languageCode) {
+    final normalizedLanguage = languageCode
+        .trim()
+        .toLowerCase()
+        .split('-')
+        .first;
+
+    if (_supportedLanguages.contains(normalizedLanguage)) {
+      return normalizedLanguage;
+    }
+
+    return 'ar';
+  }
+
   static Future<List<MapboxPlace>> search({
     required String query,
     double? proximityLongitude,
     double? proximityLatitude,
+    String languageCode = 'ar',
   }) async {
     final searchQuery = query.trim();
 
@@ -51,7 +72,7 @@ abstract final class MapboxGeocodingService {
       'q': searchQuery,
       'access_token': accessToken,
       'country': 'ly',
-      'language': 'ar,en',
+      'language': _resolveLanguage(languageCode),
       'limit': '6',
       'autocomplete': 'true',
     };
@@ -82,6 +103,7 @@ abstract final class MapboxGeocodingService {
   static Future<MapboxPlace?> reverse({
     required double longitude,
     required double latitude,
+    String languageCode = 'ar',
   }) async {
     if (longitude < -180 ||
         longitude > 180 ||
@@ -100,7 +122,7 @@ abstract final class MapboxGeocodingService {
       'longitude': longitude.toString(),
       'latitude': latitude.toString(),
       'access_token': accessToken,
-      'language': 'ar,en',
+      'language': _resolveLanguage(languageCode),
       'limit': '1',
     };
 
