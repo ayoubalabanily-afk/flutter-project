@@ -37,5 +37,37 @@
   "logout": "تسجيل الخروج",
   "myAccount": "حسابي",
   "viewProfile": "عرض الملف الشخصي",
-  "switchToDriver": "التبديل إلى سائق"
+  "switchToDriver": "التبديل إلى سائق",
+  "locationServiceDisabled": "خدمة الموقع غير مفعّلة. يرجى تفعيل GPS.",
+  "locationPermissionDenied": "تم رفض إذن الوصول إلى الموقع.",
+  "locationPermissionPermanentlyDenied": "إذن الموقع مرفوض نهائياً. يرجى تفعيله من إعدادات التطبيق.",
+  "currentLocation": "موقعي الحالي",
+  "currentPassengerLocation": "الموقع الحالي للراكب",
+  "searchFailed": "تعذّر البحث. تحقق من الاتصال وحاول مجدداً.",
+  "closeTooltip": "إغلاق",
+  "yourDestination": "وجهتك",
+  "addDestination": "إضافة وجهة",
+  "currentLocationLabel": "الموقع الحالي",
+  "pickupSearchHint": "ابحث عن نقطة الانطلاق",
+  "destination": "الوجهة",
+  "extraStop": "محطة إضافية {number}",
+  "@extraStop": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "deleteStop": "حذف المحطة",
+  "homePlace": "المنزل",
+  "workPlace": "العمل",
+  "editSavedPlacesHint": "نقرة طويلة لتعديل العناوين الخاصة بك",
+  "selectOnMap": "حدد على الخريطة",
+  "invalidCoordinates": "إحداثيات غير صالحة",
+  "selectedMapLocation": "موقع محدد على الخريطة",
+  "locationSelectionFailed": "تعذّر تحديد الموقع. حرّك الخريطة وحاول مجدداً.",
+  "backTooltip": "رجوع",
+  "moveMapToSelectLocation": "حرّك الخريطة لتحديد الموقع المطلوب",
+  "selectLocationPoint": "حدد نقطة الموقع",
+  "confirmLocation": "تأكيد الموقع"
 }
