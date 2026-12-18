@@ -6,6 +6,7 @@ import '../../../../core/config/app_config.dart';
 import '../../../destination/presentation/screens/destination_screen.dart';
 import '../../../notifications/presentation/screens/notifications_screen.dart';
 import '../../../profile/presentation/screens/profile_screen.dart';
+import '../../../settings/presentation/screens/language_settings_screen.dart';
 import '../../../trips/presentation/screens/trips_history_screen.dart';
 import '../../../wallet/presentation/screens/wallet_screen.dart';
 import '../widgets/mishwar_side_drawer.dart';
@@ -211,6 +212,16 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
     );
   }
 
+  void _openLanguageSettingsScreen() {
+    _closeDrawer();
+
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const LanguageSettingsScreen(),
+      ),
+    );
+  }
+
   void _closeDrawer() {
     Navigator.of(context).pop();
   }
@@ -230,7 +241,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
         onWalletTap: _openWalletScreen,
         onNotificationsTap: _openNotificationsScreen,
         onTripsTap: _openTripsHistoryScreen,
-        onLanguageTap: () => _handleDrawerFeature('تغيير اللغة'),
+        onLanguageTap: _openLanguageSettingsScreen,
         onContactTap: () => _handleDrawerFeature('تواصل معنا'),
         onLogoutTap: () => _handleDrawerFeature('تسجيل الخروج'),
         onSwitchToDriverTap: () => _handleDrawerFeature('التبديل إلى سائق'),
