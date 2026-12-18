@@ -29,5 +29,13 @@
   "noResults": "Aucun résultat trouvé",
   "tryAgain": "Réessayez",
   "requiredField": "Ce champ est obligatoire",
-  "appNameEnglish": "MISHWAR"
+  "appNameEnglish": "MISHWAR",
+  "home": "Accueil",
+  "wallet": "Portefeuille",
+  "notifications": "Notifications",
+  "contactUs": "Nous contacter",
+  "logout": "Déconnexion",
+  "myAccount": "Mon compte",
+  "viewProfile": "Voir le profil",
+  "switchToDriver": "Passer en mode chauffeur"
 }
