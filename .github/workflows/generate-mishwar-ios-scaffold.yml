@@ -1,0 +1,70 @@
+name: Generate MISHWAR iOS Scaffold
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate-ios:
+    name: Generate iOS Platform
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.9'
+          channel: stable
+          cache: true
+
+      - name: Verify iOS destination
+        shell: bash
+        run: |
+          if [ -d "apps/mobile/ios" ]; then
+            echo "iOS directory already exists."
+            exit 1
+          fi
+
+      - name: Generate Flutter iOS project
+        shell: bash
+        run: |
+          GENERATOR="$RUNNER_TEMP/mishwar-ios-generator"
+
+          flutter create \
+            --platforms=ios \
+            --org com.mishwar \
+            --project-name mobile \
+            "$GENERATOR"
+
+          mkdir -p apps/mobile
+
+          cp -R "$GENERATOR/ios" apps/mobile/ios
+
+      - name: Verify iOS files
+        shell: bash
+        run: |
+          test -f apps/mobile/ios/Runner/Info.plist
+          test -f apps/mobile/ios/Runner/AppDelegate.swift
+          test -f apps/mobile/ios/Runner.xcodeproj/project.pbxproj
+          test -f apps/mobile/ios/Runner.xcworkspace/contents.xcworkspacedata
+
+          echo "MISHWAR iOS scaffold verified."
+
+      - name: Commit iOS scaffold
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add apps/mobile/ios
+
+          git commit -m "build(ios): add Flutter iOS platform scaffold"
+
+          git push origin HEAD:main
