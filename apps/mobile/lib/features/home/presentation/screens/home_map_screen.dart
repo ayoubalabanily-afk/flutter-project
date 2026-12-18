@@ -5,6 +5,7 @@ import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../destination/presentation/screens/destination_screen.dart';
 import '../../../profile/presentation/screens/profile_screen.dart';
+import '../../../wallet/presentation/screens/wallet_screen.dart';
 import '../widgets/mishwar_side_drawer.dart';
 
 class HomeMapScreen extends StatefulWidget {
@@ -178,6 +179,16 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
     );
   }
 
+  void _openWalletScreen() {
+    _closeDrawer();
+
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const WalletScreen(),
+      ),
+    );
+  }
+
   void _closeDrawer() {
     Navigator.of(context).pop();
   }
@@ -194,6 +205,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
       drawer: MishwarSideDrawer(
         onProfileTap: _openProfileScreen,
         onHomeTap: _closeDrawer,
+        onWalletTap: _openWalletScreen,
         onNotificationsTap: () => _handleDrawerFeature('الإشعارات'),
         onTripsTap: () => _handleDrawerFeature('سجل الرحلات'),
         onLanguageTap: () => _handleDrawerFeature('تغيير اللغة'),
