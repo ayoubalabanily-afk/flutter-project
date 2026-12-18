@@ -1,0 +1,95 @@
+name: Generate Android Gradle Wrapper
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate-wrapper:
+    name: Generate Gradle Wrapper Files
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Generate Gradle Wrapper
+        shell: bash
+        run: |
+          GENERATOR="$RUNNER_TEMP/wrapper-generator"
+
+          mkdir -p "$GENERATOR"
+
+          cat > "$GENERATOR/settings.gradle" <<'EOF'
+          rootProject.name = 'wrapper-generator'
+          EOF
+
+          cat > "$GENERATOR/build.gradle" <<'EOF'
+          EOF
+
+          cd "$GENERATOR"
+
+          gradle wrapper --gradle-version 8.13 --distribution-type bin
+
+      - name: Copy Wrapper files
+        shell: bash
+        run: |
+          SOURCE="$RUNNER_TEMP/wrapper-generator"
+          TARGET="apps/mobile/android"
+
+          mkdir -p "$TARGET/gradle/wrapper"
+
+          cp "$SOURCE/gradlew" "$TARGET/gradlew"
+          cp "$SOURCE/gradlew.bat" "$TARGET/gradlew.bat"
+
+          cp "$SOURCE/gradle/wrapper/gradle-wrapper.jar" \
+             "$TARGET/gradle/wrapper/gradle-wrapper.jar"
+
+          cp "$SOURCE/gradle/wrapper/gradle-wrapper.properties" \
+             "$TARGET/gradle/wrapper/gradle-wrapper.properties"
+
+          chmod +x "$TARGET/gradlew"
+
+      - name: Verify generated files
+        shell: bash
+        run: |
+          test -f apps/mobile/android/gradlew
+          test -f apps/mobile/android/gradlew.bat
+          test -f apps/mobile/android/gradle/wrapper/gradle-wrapper.jar
+          test -f apps/mobile/android/gradle/wrapper/gradle-wrapper.properties
+
+          echo "Gradle Wrapper files verified."
+
+      - name: Commit generated files
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add \
+            apps/mobile/android/gradlew \
+            apps/mobile/android/gradlew.bat \
+            apps/mobile/android/gradle/wrapper/gradle-wrapper.jar \
+            apps/mobile/android/gradle/wrapper/gradle-wrapper.properties
+
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "build(android): generate Gradle wrapper"
+            git push origin HEAD:main
+          fi
