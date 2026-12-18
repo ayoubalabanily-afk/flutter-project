@@ -69,5 +69,95 @@
   "backTooltip": "رجوع",
   "moveMapToSelectLocation": "حرّك الخريطة لتحديد الموقع المطلوب",
   "selectLocationPoint": "حدد نقطة الموقع",
-  "confirmLocation": "تأكيد الموقع"
+  "confirmLocation": "تأكيد الموقع",
+
+  "currentLocationError": "تعذّر تحديد موقعك. حاول مرة أخرى",
+  "support": "الدعم",
+  "featureComingSoon": "{feature}: سيتم تنفيذها في المرحلة التالية",
+  "@featureComingSoon": {
+    "placeholders": {
+      "feature": {
+        "type": "String"
+      }
+    }
+  },
+  "destinationPrompt": "إلى أين؟",
+
+  "january": "يناير",
+  "february": "فبراير",
+  "march": "مارس",
+  "april": "أبريل",
+  "may": "مايو",
+  "june": "يونيو",
+  "july": "يوليو",
+  "august": "أغسطس",
+  "september": "سبتمبر",
+  "october": "أكتوبر",
+  "november": "نوفمبر",
+  "december": "ديسمبر",
+  "am": "ص",
+  "pm": "م",
+
+  "noNotifications": "لا توجد إشعارات حالياً",
+  "notificationsEmptyDescription": "ستظهر هنا تحديثات رحلاتك ومعلومات حسابك وكل ما يهمك في مشوار.",
+  "allCaughtUp": "كل شيء محدث",
+
+  "defaultUserName": "اسم المستخدم",
+  "name": "الاسم",
+  "phoneNumber": "رقم الهاتف",
+  "edit": "تعديل",
+  "profilePhoto": "الصورة الشخصية",
+  "allTrips": "جميع الرحلات",
+  "rating": "التقييم",
+  "years": "سنوات",
+
+  "all": "الكل",
+  "completed": "مكتملة",
+  "cancelled": "ملغاة",
+  "tripAccessibilityLabel": "رحلة {status} من {pickup} إلى {destination}، السعر {price} دينار",
+  "@tripAccessibilityLabel": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      },
+      "pickup": {
+        "type": "String"
+      },
+      "destination": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "price": "السعر",
+  "currencyLYD": "د.ل",
+  "ratingOutOfFive": "التقييم {rating} من 5",
+  "@ratingOutOfFive": {
+    "placeholders": {
+      "rating": {
+        "type": "String"
+      }
+    }
+  },
+  "noTripsInFilter": "لا توجد رحلات في هذا التصنيف",
+  "noTripsYet": "لا توجد رحلات حتى الآن",
+  "tripsFilterEmptyDescription": "ستظهر الرحلات هنا عند توفرها ضمن هذا التصنيف.",
+  "tripsEmptyDescription": "عندما تقوم بأول رحلة مع مشوار، ستجد تفاصيلها هنا بسهولة.",
+
+  "paymentServiceUnavailable": "خدمة الدفع الإلكتروني غير مفعّلة حالياً",
+  "topUpHistory": "سجل الشحن",
+  "topUpHistorySubtitle": "تابع عمليات شحن محفظتك",
+  "walletBalance": "رصيد المحفظة",
+  "currentBalance": "الرصيد الحالي",
+  "walletEnabled": "المحفظة مفعّلة.",
+  "walletPendingActivation": "سيظهر رصيدك بعد ربط المحفظة بالخدمة.",
+  "chargeWallet": "شحن المحفظة",
+  "active": "نشط",
+  "unavailable": "غير متاح",
+  "noTopUps": "لا توجد عمليات شحن",
+  "topUpsEmptyDescription": "ستظهر هنا تفاصيل عمليات الشحن\nبعد توفر خدمة المحفظة.",
+  "topUpMethod": "طريقة الشحن",
+  "onlinePaymentOnlyInfo": "الدفع الإلكتروني فقط. ستتوفر عملية الشحن بعد ربط مزود الدفع الإلكتروني."
 }
