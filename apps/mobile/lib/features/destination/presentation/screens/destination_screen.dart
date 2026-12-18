@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart' as geo;
+import 'package:mishwar/l10n/app_localizations.dart';
 
+import '../../../../core/language/language_controller.dart';
 import '../../data/models/location_point.dart';
 import '../../data/services/mapbox_geocoding_service.dart';
 import 'map_location_picker_screen.dart';
@@ -166,7 +168,9 @@ class _DestinationScreenState extends State<DestinationScreen> {
           await geo.Geolocator.isLocationServiceEnabled();
 
       if (!serviceEnabled) {
-        throw Exception('خدمة الموقع غير مفعّلة. يرجى تفعيل GPS.');
+        throw Exception(
+          AppLocalizations.of(context).locationServiceDisabled,
+        );
       }
 
       var permission = await geo.Geolocator.checkPermission();
@@ -176,12 +180,14 @@ class _DestinationScreenState extends State<DestinationScreen> {
       }
 
       if (permission == geo.LocationPermission.denied) {
-        throw Exception('تم رفض إذن الوصول إلى الموقع.');
+        throw Exception(
+          AppLocalizations.of(context).locationPermissionDenied,
+        );
       }
 
       if (permission == geo.LocationPermission.deniedForever) {
         throw Exception(
-          'إذن الموقع مرفوض نهائياً. يرجى تفعيله من إعدادات التطبيق.',
+          AppLocalizations.of(context).locationPermissionPermanentlyDenied,
         );
       }
 
@@ -195,8 +201,8 @@ class _DestinationScreenState extends State<DestinationScreen> {
       if (!mounted) return;
 
       final point = LocationPoint(
-        name: 'موقعي الحالي',
-        address: 'الموقع الحالي للراكب',
+        name: AppLocalizations.of(context).currentLocation,
+        address: AppLocalizations.of(context).currentPassengerLocation,
         latitude: position.latitude,
         longitude: position.longitude,
       );
@@ -209,7 +215,8 @@ class _DestinationScreenState extends State<DestinationScreen> {
           _pickupPoint = point;
 
           if (_pickupController.text.isEmpty && !_pickupEditing) {
-            _pickupController.text = 'موقعي الحالي';
+            _pickupController.text =
+                AppLocalizations.of(context).currentLocation;
           }
         }
 
@@ -259,8 +266,9 @@ class _DestinationScreenState extends State<DestinationScreen> {
         if (_pickupPoint == null || _pickupController.text.trim().isEmpty) {
           _pickupIsCurrent = true;
           _pickupPoint = _currentLocationPoint;
-          _pickupController.text =
-              _currentLocationPoint == null ? '' : 'موقعي الحالي';
+          _pickupController.text = _currentLocationPoint == null
+              ? ''
+              : AppLocalizations.of(context).currentLocation;
         }
       });
     });
@@ -326,6 +334,7 @@ class _DestinationScreenState extends State<DestinationScreen> {
     try {
       final results = await MapboxGeocodingService.search(
         query: query,
+        languageCode: LanguageController.instance.locale.languageCode,
         proximityLongitude: _pickupPoint?.longitude,
         proximityLatitude: _pickupPoint?.latitude,
       );
@@ -348,7 +357,7 @@ class _DestinationScreenState extends State<DestinationScreen> {
       setState(() {
         _searchResults = [];
         _isSearching = false;
-        _searchError = 'تعذّر البحث. تحقق من الاتصال وحاول مجدداً';
+        _searchError = AppLocalizations.of(context).searchFailed;
       });
     }
   }
@@ -674,7 +683,7 @@ class _DestinationScreenState extends State<DestinationScreen> {
   @override
   Widget build(BuildContext context) {
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: Directionality.of(context),
       child: Scaffold(
         backgroundColor: Colors.white,
         resizeToAvoidBottomInset: true,
@@ -725,18 +734,18 @@ class _DestinationScreenState extends State<DestinationScreen> {
           children: [
             IconButton(
               onPressed: () => Navigator.of(context).pop(),
-              tooltip: 'إغلاق',
+              tooltip: AppLocalizations.of(context).closeTooltip,
               icon: const Icon(
                 Icons.close_rounded,
                 size: 32,
                 color: _ink,
               ),
             ),
-            const Expanded(
+            Expanded(
               child: Text(
-                'وجهتك',
+                AppLocalizations.of(context).yourDestination,
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   color: Colors.black,
                   fontSize: 21,
                   fontWeight: FontWeight.w800,
@@ -745,7 +754,7 @@ class _DestinationScreenState extends State<DestinationScreen> {
             ),
             IconButton(
               onPressed: _addDestination,
-              tooltip: 'إضافة وجهة',
+              tooltip: AppLocalizations.of(context).addDestination,
               icon: const Icon(
                 Icons.add_rounded,
                 size: 34,
@@ -764,7 +773,7 @@ class _DestinationScreenState extends State<DestinationScreen> {
 
     final pickupText = _pickupController.text.trim();
     final title = (_pickupIsCurrent || pickupText.isEmpty)
-        ? 'الموقع الحالي'
+        ? AppLocalizations.of(context).currentLocationLabel
         : pickupText;
 
     return GestureDetector(
@@ -816,12 +825,13 @@ class _DestinationScreenState extends State<DestinationScreen> {
                       onTap: () =>
                           _setActiveField(_LocationField.pickup),
                       onChanged: _handlePickupChanged,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         border: InputBorder.none,
                         isDense: true,
                         contentPadding: EdgeInsets.zero,
-                        hintText: 'ابحث عن نقطة الانطلاق',
-                        hintStyle: TextStyle(
+                        hintText:
+                            AppLocalizations.of(context).pickupSearchHint,
+                        hintStyle: const TextStyle(
                           color: _hint,
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
@@ -918,12 +928,12 @@ class _DestinationScreenState extends State<DestinationScreen> {
               onTap: () =>
                   _setActiveField(_LocationField.destination),
               onChanged: _handleDestinationChanged,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 border: InputBorder.none,
                 isDense: true,
                 contentPadding: EdgeInsets.zero,
-                hintText: 'الوجهة',
-                hintStyle: TextStyle(
+                hintText: AppLocalizations.of(context).destination,
+                hintStyle: const TextStyle(
                   color: _hint,
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
@@ -1002,7 +1012,7 @@ class _DestinationScreenState extends State<DestinationScreen> {
                 border: InputBorder.none,
                 isDense: true,
                 contentPadding: EdgeInsets.zero,
-                hintText: 'محطة إضافية ${index + 1}',
+                hintText: AppLocalizations.of(context).extraStop(index + 1),
                 hintStyle: const TextStyle(
                   color: _hint,
                   fontSize: 16,
@@ -1025,7 +1035,7 @@ class _DestinationScreenState extends State<DestinationScreen> {
             ),
           IconButton(
             onPressed: () => _removeDestination(index),
-            tooltip: 'حذف المحطة',
+            tooltip: AppLocalizations.of(context).deleteStop,
             visualDensity: VisualDensity.compact,
             icon: const Icon(
               Icons.close_rounded,
@@ -1045,7 +1055,7 @@ class _DestinationScreenState extends State<DestinationScreen> {
         const SizedBox(height: 4),
         _SavedPlaceTile(
           icon: Icons.home_rounded,
-          title: 'المنزل',
+          title: AppLocalizations.of(context).homePlace,
           point: _homePoint,
           onTap: () => _onSavedPlaceTap(_SavedKind.home),
           onEdit: () => _editSavedPlace(_SavedKind.home),
@@ -1059,16 +1069,16 @@ class _DestinationScreenState extends State<DestinationScreen> {
         ),
         _SavedPlaceTile(
           icon: Icons.work_rounded,
-          title: 'العمل',
+          title: AppLocalizations.of(context).workPlace,
           point: _workPoint,
           onTap: () => _onSavedPlaceTap(_SavedKind.work),
           onEdit: () => _editSavedPlace(_SavedKind.work),
         ),
-        const Padding(
-          padding: EdgeInsetsDirectional.only(start: 6, top: 16),
+        Padding(
+          padding: const EdgeInsetsDirectional.only(start: 6, top: 16),
           child: Text(
-            'نقرة طويلة لتعديل العناوين الخاصة بك',
-            style: TextStyle(
+            AppLocalizations.of(context).editSavedPlacesHint,
+            style: const TextStyle(
               color: Color(0xFF8B8B90),
               fontSize: 14,
               fontWeight: FontWeight.w500,
@@ -1183,14 +1193,14 @@ class _DestinationScreenState extends State<DestinationScreen> {
                       strokeWidth: 2.2,
                     ),
                   )
-                : const Row(
+                : Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      _MapPinIcon(),
-                      SizedBox(width: 14),
+                      const _MapPinIcon(),
+                      const SizedBox(width: 14),
                       Text(
-                        'حدد على الخريطة',
-                        style: TextStyle(
+                        AppLocalizations.of(context).selectOnMap,
+                        style: const TextStyle(
                           color: Colors.black,
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
