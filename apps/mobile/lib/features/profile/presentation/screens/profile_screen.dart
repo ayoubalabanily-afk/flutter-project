@@ -22,7 +22,6 @@ class ProfileScreen extends StatelessWidget {
 
   static const Color _textPrimary = Color(0xFF202027);
   static const Color _textSecondary = Color(0xFF85858D);
-  static const Color _border = Color(0xFFE9E9EC);
   static const Color _pink = Color(0xFFE84EAD);
   static const Color _background = Colors.white;
 
