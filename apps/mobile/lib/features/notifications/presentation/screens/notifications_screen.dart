@@ -27,7 +27,6 @@ class NotificationsScreen extends StatelessWidget {
   static const Color _backgroundColor = Color(0xFFFFFFFF);
   static const Color _dividerColor = Color(0xFFF0F1F1);
   static const Color _textColor = Color(0xFF202B2A);
-  static const Color _secondaryTextColor = Color(0xFF858F8D);
 
   @override
   Widget build(BuildContext context) {
@@ -85,6 +84,7 @@ class NotificationsScreen extends StatelessWidget {
                     );
                   },
                 ),
+        ),
       ),
     );
   }
@@ -117,7 +117,8 @@ class _NotificationCard extends StatelessWidget {
     final minute = date.minute.toString().padLeft(2, '0');
     final period = date.hour >= 12 ? 'م' : 'ص';
 
-    return '${date.day} ${_months[date.month - 1]}، $hour:$minute $period';
+    return '${date.day} ${_months[date.month - 1]}، '
+        '$hour:$minute $period';
   }
 
   @override
