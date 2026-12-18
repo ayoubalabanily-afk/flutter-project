@@ -37,5 +37,37 @@
   "logout": "Log out",
   "myAccount": "My Account",
   "viewProfile": "View profile",
-  "switchToDriver": "Switch to Driver"
+  "switchToDriver": "Switch to Driver",
+  "locationServiceDisabled": "Location services are disabled. Please enable GPS.",
+  "locationPermissionDenied": "Location permission was denied.",
+  "locationPermissionPermanentlyDenied": "Location permission is permanently denied. Please enable it in the app settings.",
+  "currentLocation": "My current location",
+  "currentPassengerLocation": "Passenger's current location",
+  "searchFailed": "Search failed. Check your connection and try again.",
+  "closeTooltip": "Close",
+  "yourDestination": "Your destination",
+  "addDestination": "Add destination",
+  "currentLocationLabel": "Current location",
+  "pickupSearchHint": "Search for a pickup location",
+  "destination": "Destination",
+  "extraStop": "Additional stop {number}",
+  "@extraStop": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "deleteStop": "Remove stop",
+  "homePlace": "Home",
+  "workPlace": "Work",
+  "editSavedPlacesHint": "Long press to edit your saved places",
+  "selectOnMap": "Select on map",
+  "invalidCoordinates": "Invalid coordinates",
+  "selectedMapLocation": "Selected map location",
+  "locationSelectionFailed": "Could not select the location. Move the map and try again.",
+  "backTooltip": "Back",
+  "moveMapToSelectLocation": "Move the map to select the desired location",
+  "selectLocationPoint": "Select a location point",
+  "confirmLocation": "Confirm location"
 }
