@@ -37,5 +37,37 @@
   "logout": "Déconnexion",
   "myAccount": "Mon compte",
   "viewProfile": "Voir le profil",
-  "switchToDriver": "Passer en mode chauffeur"
+  "switchToDriver": "Passer en mode chauffeur",
+  "locationServiceDisabled": "Les services de localisation sont désactivés. Veuillez activer le GPS.",
+  "locationPermissionDenied": "L'autorisation d'accès à la localisation a été refusée.",
+  "locationPermissionPermanentlyDenied": "L'autorisation de localisation est définitivement refusée. Veuillez l'activer dans les paramètres de l'application.",
+  "currentLocation": "Ma position actuelle",
+  "currentPassengerLocation": "Position actuelle du passager",
+  "searchFailed": "La recherche a échoué. Vérifiez votre connexion et réessayez.",
+  "closeTooltip": "Fermer",
+  "yourDestination": "Votre destination",
+  "addDestination": "Ajouter une destination",
+  "currentLocationLabel": "Position actuelle",
+  "pickupSearchHint": "Rechercher un lieu de départ",
+  "destination": "Destination",
+  "extraStop": "Arrêt supplémentaire {number}",
+  "@extraStop": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "deleteStop": "Supprimer l'arrêt",
+  "homePlace": "Domicile",
+  "workPlace": "Travail",
+  "editSavedPlacesHint": "Appuyez longuement pour modifier vos adresses enregistrées",
+  "selectOnMap": "Sélectionner sur la carte",
+  "invalidCoordinates": "Coordonnées invalides",
+  "selectedMapLocation": "Emplacement sélectionné sur la carte",
+  "locationSelectionFailed": "Impossible de sélectionner l'emplacement. Déplacez la carte et réessayez.",
+  "backTooltip": "Retour",
+  "moveMapToSelectLocation": "Déplacez la carte pour choisir l'emplacement souhaité",
+  "selectLocationPoint": "Sélectionner un point sur la carte",
+  "confirmLocation": "Confirmer l'emplacement"
 }
