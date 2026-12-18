@@ -6,7 +6,7 @@
   "cancel": "Annuler",
   "confirm": "Confirmer",
   "retry": "Réessayer",
-  "loading": "Chargement en cours",
+  "loading": "Chargement",
   "error": "Une erreur inattendue s'est produite",
   "networkError": "Vérifiez votre connexion Internet",
   "passenger": "Passager",
@@ -17,7 +17,7 @@
   "settings": "Paramètres",
   "language": "Langue",
   "languageSettings": "Paramètres de langue",
-  "selectLanguage": "Choisissez la langue de l'application",
+  "selectLanguage": "Choisir la langue de l'application",
   "arabic": "Arabe",
   "english": "Anglais",
   "french": "Français",
@@ -26,7 +26,7 @@
   "back": "Retour",
   "close": "Fermer",
   "search": "Rechercher",
-  "noResults": "Aucun résultat trouvé",
+  "noResults": "Aucun résultat",
   "tryAgain": "Réessayez",
   "requiredField": "Ce champ est obligatoire",
   "appNameEnglish": "MISHWAR",
@@ -40,7 +40,7 @@
   "switchToDriver": "Passer en mode chauffeur",
   "locationServiceDisabled": "Les services de localisation sont désactivés. Veuillez activer le GPS.",
   "locationPermissionDenied": "L'autorisation d'accès à la localisation a été refusée.",
-  "locationPermissionPermanentlyDenied": "L'autorisation de localisation est définitivement refusée. Veuillez l'activer dans les paramètres de l'application.",
+  "locationPermissionPermanentlyDenied": "L'autorisation de localisation a été définitivement refusée. Veuillez l'activer dans les paramètres de l'application.",
   "currentLocation": "Ma position actuelle",
   "currentPassengerLocation": "Position actuelle du passager",
   "searchFailed": "La recherche a échoué. Vérifiez votre connexion et réessayez.",
@@ -65,9 +65,93 @@
   "selectOnMap": "Sélectionner sur la carte",
   "invalidCoordinates": "Coordonnées invalides",
   "selectedMapLocation": "Emplacement sélectionné sur la carte",
-  "locationSelectionFailed": "Impossible de sélectionner l'emplacement. Déplacez la carte et réessayez.",
+  "locationSelectionFailed": "Impossible de sélectionner cet emplacement. Déplacez la carte et réessayez.",
   "backTooltip": "Retour",
-  "moveMapToSelectLocation": "Déplacez la carte pour choisir l'emplacement souhaité",
+  "moveMapToSelectLocation": "Déplacez la carte pour sélectionner l'emplacement souhaité",
   "selectLocationPoint": "Sélectionner un point sur la carte",
-  "confirmLocation": "Confirmer l'emplacement"
+  "confirmLocation": "Confirmer l'emplacement",
+  "currentLocationError": "Impossible de déterminer votre position. Veuillez réessayer.",
+  "support": "Assistance",
+  "featureComingSoon": "{feature} : cette fonctionnalité sera disponible dans une prochaine mise à jour.",
+  "@featureComingSoon": {
+    "placeholders": {
+      "feature": {
+        "type": "String"
+      }
+    }
+  },
+  "destinationPrompt": "Où souhaitez-vous aller ?",
+  "january": "Janvier",
+  "february": "Février",
+  "march": "Mars",
+  "april": "Avril",
+  "may": "Mai",
+  "june": "Juin",
+  "july": "Juillet",
+  "august": "Août",
+  "september": "Septembre",
+  "october": "Octobre",
+  "november": "Novembre",
+  "december": "Décembre",
+  "am": "AM",
+  "pm": "PM",
+  "noNotifications": "Aucune notification pour le moment",
+  "notificationsEmptyDescription": "Les mises à jour de vos trajets, les informations de votre compte et tout ce qui concerne MISHWAR apparaîtront ici.",
+  "allCaughtUp": "Tout est à jour",
+  "defaultUserName": "Utilisateur",
+  "name": "Nom",
+  "phoneNumber": "Numéro de téléphone",
+  "edit": "Modifier",
+  "profilePhoto": "Photo de profil",
+  "allTrips": "Tous les trajets",
+  "rating": "Évaluation",
+  "years": "Ans",
+  "all": "Tous",
+  "completed": "Terminés",
+  "cancelled": "Annulés",
+  "tripAccessibilityLabel": "Trajet {status} de {pickup} à {destination}, prix {price} dinars libyens",
+  "@tripAccessibilityLabel": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      },
+      "pickup": {
+        "type": "String"
+      },
+      "destination": {
+        "type": "String"
+      },
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "price": "Prix",
+  "currencyLYD": "LYD",
+  "ratingOutOfFive": "Évaluation : {rating} sur 5",
+  "@ratingOutOfFive": {
+    "placeholders": {
+      "rating": {
+        "type": "String"
+      }
+    }
+  },
+  "noTripsInFilter": "Aucun trajet dans cette catégorie",
+  "noTripsYet": "Aucun trajet pour le moment",
+  "tripsFilterEmptyDescription": "Les trajets de cette catégorie apparaîtront ici lorsqu'ils seront disponibles.",
+  "tripsEmptyDescription": "Après votre premier trajet avec MISHWAR, vous pourrez facilement retrouver ses détails ici.",
+  "paymentServiceUnavailable": "Le service de paiement en ligne n'est pas disponible actuellement.",
+  "topUpHistory": "Historique des rechargements",
+  "topUpHistorySubtitle": "Consultez les opérations de rechargement de votre portefeuille",
+  "walletBalance": "Solde du portefeuille",
+  "currentBalance": "Solde actuel",
+  "walletEnabled": "Le portefeuille est activé.",
+  "walletPendingActivation": "Votre solde apparaîtra ici lorsque le service de portefeuille sera connecté.",
+  "chargeWallet": "Recharger le portefeuille",
+  "active": "Actif",
+  "unavailable": "Indisponible",
+  "noTopUps": "Aucun rechargement",
+  "topUpsEmptyDescription": "Les détails de vos opérations de rechargement apparaîtront ici\nlorsque le service de portefeuille sera disponible.",
+  "topUpMethod": "Mode de rechargement",
+  "onlinePaymentOnlyInfo": "Paiement en ligne uniquement. Les rechargements seront disponibles après l'intégration d'un prestataire de paiement en ligne."
 }
