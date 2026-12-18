@@ -29,5 +29,13 @@
   "noResults": "لا توجد نتائج",
   "tryAgain": "حاول مرة أخرى",
   "requiredField": "هذا الحقل مطلوب",
-  "appNameEnglish": "MISHWAR"
+  "appNameEnglish": "MISHWAR",
+  "home": "الرئيسية",
+  "wallet": "المحفظة",
+  "notifications": "الإشعارات",
+  "contactUs": "تواصل معنا",
+  "logout": "تسجيل الخروج",
+  "myAccount": "حسابي",
+  "viewProfile": "عرض الملف الشخصي",
+  "switchToDriver": "التبديل إلى سائق"
 }
