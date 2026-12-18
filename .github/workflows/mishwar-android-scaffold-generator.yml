@@ -1,0 +1,182 @@
+name: MISHWAR Android Scaffold Generator
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate-android:
+    name: Generate Android Platform
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true
+
+      - name: Generate Android platform
+        working-directory: apps/mobile
+        run: |
+          flutter create \
+            --platforms=android \
+            --org com.mishwar \
+            --project-name mishwar \
+            .
+
+      - name: Configure and verify Android platform
+        working-directory: apps/mobile
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          android = Path("android")
+
+          app_gradle_candidates = [
+              android / "app/build.gradle.kts",
+              android / "app/build.gradle",
+          ]
+
+          app_gradle = next(
+              (path for path in app_gradle_candidates if path.is_file()),
+              None,
+          )
+
+          if app_gradle is None:
+              raise SystemExit(
+                  "Android app Gradle file was not generated."
+              )
+
+          content = app_gradle.read_text()
+
+          for key in ("namespace", "applicationId"):
+              pattern = (
+                  rf'(?m)^(\s*{key}\s*=\s*)["\'][^"\']+["\']'
+              )
+
+              content, count = re.subn(
+                  pattern,
+                  lambda match: (
+                      match.group(1) + '"com.mishwar.mobile"'
+                  ),
+                  content,
+                  count=1,
+              )
+
+              if count != 1:
+                  raise SystemExit(
+                      f"Could not configure {key} in {app_gradle}."
+                  )
+
+          app_gradle.write_text(content)
+
+          kotlin_root = android / "app/src/main/kotlin"
+          candidates = list(kotlin_root.rglob("MainActivity.kt"))
+
+          if len(candidates) != 1:
+              raise SystemExit(
+                  "Expected exactly one MainActivity.kt."
+              )
+
+          source = candidates[0]
+          activity_content = source.read_text()
+
+          activity_content, count = re.subn(
+              r"(?m)^package\s+[\w.]+",
+              "package com.mishwar.mobile",
+              activity_content,
+              count=1,
+          )
+
+          if count != 1:
+              raise SystemExit(
+                  "Could not update MainActivity package."
+              )
+
+          destination = (
+              kotlin_root
+              / "com/mishwar/mobile/MainActivity.kt"
+          )
+
+          destination.parent.mkdir(
+              parents=True,
+              exist_ok=True,
+          )
+
+          destination.write_text(activity_content)
+
+          if source != destination:
+              source.unlink()
+
+          required_files = [
+              android / "app/src/main/AndroidManifest.xml",
+              android / "gradle/wrapper/gradle-wrapper.properties",
+              android / "gradle/wrapper/gradle-wrapper.jar",
+              android / "gradlew",
+          ]
+
+          gradle_root_candidates = [
+              android / "build.gradle.kts",
+              android / "build.gradle",
+          ]
+
+          settings_candidates = [
+              android / "settings.gradle.kts",
+              android / "settings.gradle",
+          ]
+
+          if not any(path.is_file() for path in gradle_root_candidates):
+              raise SystemExit(
+                  "Root Gradle build file was not generated."
+              )
+
+          if not any(path.is_file() for path in settings_candidates):
+              raise SystemExit(
+                  "Gradle settings file was not generated."
+              )
+
+          required_files.extend([
+              destination,
+              app_gradle,
+          ])
+
+          missing = [
+              str(path)
+              for path in required_files
+              if not path.is_file()
+          ]
+
+          if missing:
+              raise SystemExit(
+                  "Missing Android files:\n"
+                  + "\n".join(missing)
+              )
+
+          print("Android scaffold generated successfully.")
+          print("Application ID: com.mishwar.mobile")
+          print(f"App Gradle file: {app_gradle}")
+          print("MainActivity package: com.mishwar.mobile")
+          PY
+
+      - name: Upload Android scaffold
+        uses: actions/upload-artifact@v4
+        with:
+          name: mishwar-android-scaffold
+          path: apps/mobile/android/
+          if-no-files-found: error
+          retention-days: 7
