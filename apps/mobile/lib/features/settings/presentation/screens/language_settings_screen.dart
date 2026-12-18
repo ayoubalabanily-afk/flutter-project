@@ -83,61 +83,77 @@ class LanguageSettingsScreen extends StatelessWidget {
       body: AnimatedBuilder(
         animation: controller,
         builder: (context, child) {
-          return ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              Text(
-                l10n.selectLanguage,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 16),
-              ..._languages.map((locale) {
-                final isSelected =
-                    controller.locale.languageCode ==
-                    locale.languageCode;
+          final selectedLanguage =
+              controller.locale.languageCode;
 
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    side: BorderSide(
-                      color: isSelected
-                          ? Theme.of(context).colorScheme.primary
-                          : Theme.of(context).dividerColor,
-                      width: isSelected ? 1.5 : 1,
-                    ),
-                  ),
-                  child: RadioListTile<String>(
-                    value: locale.languageCode,
-                    groupValue: controller.locale.languageCode,
-                    onChanged: isSelected
-                        ? null
-                        : (_) => _selectLanguage(context, locale),
-                    title: Text(
-                      _languageName(
-                        l10n,
-                        locale.languageCode,
+          return RadioGroup<String>(
+            groupValue: selectedLanguage,
+            onChanged: (value) {
+              if (value == null || value == selectedLanguage) {
+                return;
+              }
+
+              final locale = _languages.firstWhere(
+                (language) => language.languageCode == value,
+              );
+
+              _selectLanguage(context, locale);
+            },
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                Text(
+                  l10n.selectLanguage,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 16),
+                ..._languages.map((locale) {
+                  final isSelected =
+                      selectedLanguage == locale.languageCode;
+
+                  return Card(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(
+                        color: isSelected
+                            ? Theme.of(context).colorScheme.primary
+                            : Theme.of(context).dividerColor,
+                        width: isSelected ? 1.5 : 1,
                       ),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
+                    ),
+                    child: RadioListTile<String>(
+                      value: locale.languageCode,
+                      selected: isSelected,
+                      title: Text(
+                        _languageName(
+                          l10n,
+                          locale.languageCode,
+                        ),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      secondary: isSelected
+                          ? Icon(
+                              Icons.check_circle,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .primary,
+                            )
+                          : const Icon(Icons.language),
+                      activeColor:
+                          Theme.of(context).colorScheme.primary,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 4,
                       ),
                     ),
-                    secondary: isSelected
-                        ? Icon(
-                            Icons.check_circle,
-                            color: Theme.of(context).colorScheme.primary,
-                          )
-                        : const Icon(Icons.language),
-                    activeColor: Theme.of(context).colorScheme.primary,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 4,
-                    ),
-                  ),
-                );
-              }),
-            ],
+                  );
+                }),
+              ],
+            ),
           );
         },
       ),
