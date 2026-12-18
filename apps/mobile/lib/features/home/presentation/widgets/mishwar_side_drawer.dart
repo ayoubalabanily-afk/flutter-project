@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:mishwar/l10n/app_localizations.dart';
+
 class MishwarSideDrawer extends StatelessWidget {
   const MishwarSideDrawer({
     super.key,
@@ -33,23 +35,27 @@ class MishwarSideDrawer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final textDirection = Directionality.of(context);
+    final isRtl = textDirection == TextDirection.rtl;
+
     final screenWidth = MediaQuery.sizeOf(context).width;
     final drawerWidth = (screenWidth * 0.8).clamp(260.0, 420.0);
 
     final items = <_DrawerItemData>[
       _DrawerItemData(
         icon: const Icon(Icons.directions_car_filled_rounded),
-        title: 'الرئيسية',
+        title: l10n.home,
         onTap: onHomeTap,
       ),
       _DrawerItemData(
         icon: const Icon(Icons.account_balance_wallet_rounded),
-        title: 'المحفظة',
+        title: l10n.wallet,
         onTap: onWalletTap,
       ),
       _DrawerItemData(
         icon: const Icon(Icons.notifications_rounded),
-        title: 'الإشعارات',
+        title: l10n.notifications,
         onTap: onNotificationsTap,
         badgeCount: unreadNotificationsCount,
       ),
@@ -59,38 +65,40 @@ class MishwarSideDrawer extends StatelessWidget {
           color: _DrawerTokens.iconMuted,
           filled: true,
         ),
-        title: 'سجل الرحلات',
+        title: l10n.tripHistory,
         onTap: onTripsTap,
       ),
       _DrawerItemData(
         icon: const Icon(Icons.public_rounded),
-        title: 'تغيير اللغة',
+        title: l10n.language,
         onTap: onLanguageTap,
       ),
       _DrawerItemData(
         icon: const Icon(Icons.headset_mic_rounded),
-        title: 'تواصل معنا',
+        title: l10n.contactUs,
         onTap: onContactTap,
       ),
       _DrawerItemData(
         icon: const Icon(Icons.logout_rounded),
-        title: 'تسجيل الخروج',
+        title: l10n.logout,
         onTap: onLogoutTap,
         iconColor: _DrawerTokens.logoutIcon,
       ),
     ];
 
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: textDirection,
       child: Drawer(
         width: drawerWidth.toDouble(),
         elevation: 20,
         shadowColor: const Color(0x440A1128),
         backgroundColor: _DrawerTokens.surface,
-        shape: const RoundedRectangleBorder(
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.only(
-            topLeft: Radius.circular(24),
-            bottomLeft: Radius.circular(24),
+            topLeft: Radius.circular(isRtl ? 0 : 24),
+            bottomLeft: Radius.circular(isRtl ? 0 : 24),
+            topRight: Radius.circular(isRtl ? 24 : 0),
+            bottomRight: Radius.circular(isRtl ? 24 : 0),
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -112,6 +120,8 @@ class MishwarSideDrawer extends StatelessWidget {
                       displayName: displayName,
                       profileImage: profileImage,
                       onTap: onProfileTap,
+                      accountLabel: l10n.myAccount,
+                      profileLabel: l10n.viewProfile,
                     ),
                   ),
                   const _SoftDivider(),
@@ -123,7 +133,10 @@ class MishwarSideDrawer extends StatelessWidget {
                           for (final item in items) ...[
                             SizedBox(
                               height: 55,
-                              child: _DrawerMenuTile(item: item),
+                              child: _DrawerMenuTile(
+                                item: item,
+                                textDirection: textDirection,
+                              ),
                             ),
                             const _SoftDivider(),
                           ],
@@ -140,6 +153,8 @@ class MishwarSideDrawer extends StatelessWidget {
                     width: double.infinity,
                     child: _DriverSwitchTile(
                       onTap: onSwitchToDriverTap,
+                      title: l10n.switchToDriver,
+                      textDirection: textDirection,
                     ),
                   ),
                 ],
@@ -204,17 +219,21 @@ class _ProfileHeader extends StatelessWidget {
     required this.displayName,
     required this.profileImage,
     required this.onTap,
+    required this.accountLabel,
+    required this.profileLabel,
   });
 
   final String? displayName;
   final ImageProvider? profileImage;
   final VoidCallback? onTap;
+  final String accountLabel;
+  final String profileLabel;
 
   @override
   Widget build(BuildContext context) {
     final resolvedName = (displayName?.trim().isNotEmpty ?? false)
         ? displayName!.trim()
-        : 'حسابي';
+        : accountLabel;
 
     return Material(
       color: _DrawerTokens.surface,
@@ -268,12 +287,12 @@ class _ProfileHeader extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 5),
-              const Text(
-                'عرض الملف الشخصي',
+              Text(
+                profileLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   color: _DrawerTokens.primary,
                   fontSize: 15,
                   fontWeight: FontWeight.w500,
@@ -289,9 +308,13 @@ class _ProfileHeader extends StatelessWidget {
 }
 
 class _DrawerMenuTile extends StatelessWidget {
-  const _DrawerMenuTile({required this.item});
+  const _DrawerMenuTile({
+    required this.item,
+    required this.textDirection,
+  });
 
   final _DrawerItemData item;
+  final TextDirection textDirection;
 
   @override
   Widget build(BuildContext context) {
@@ -307,7 +330,7 @@ class _DrawerMenuTile extends StatelessWidget {
             end: 26,
           ),
           child: Row(
-            textDirection: TextDirection.rtl,
+            textDirection: textDirection,
             children: [
               Directionality(
                 textDirection: TextDirection.ltr,
@@ -368,9 +391,15 @@ class _DrawerMenuTile extends StatelessWidget {
 }
 
 class _DriverSwitchTile extends StatelessWidget {
-  const _DriverSwitchTile({required this.onTap});
+  const _DriverSwitchTile({
+    required this.onTap,
+    required this.title,
+    required this.textDirection,
+  });
 
   final VoidCallback? onTap;
+  final String title;
+  final TextDirection textDirection;
 
   @override
   Widget build(BuildContext context) {
@@ -386,7 +415,7 @@ class _DriverSwitchTile extends StatelessWidget {
             end: 0,
           ),
           child: Row(
-            textDirection: TextDirection.rtl,
+            textDirection: textDirection,
             children: [
               Container(
                 width: 54,
@@ -420,15 +449,15 @@ class _DriverSwitchTile extends StatelessWidget {
                   filled: false,
                 ),
               ),
-              const Expanded(
+              Expanded(
                 child: Padding(
-                  padding: EdgeInsetsDirectional.only(end: 20),
+                  padding: const EdgeInsetsDirectional.only(end: 20),
                   child: Center(
                     child: Text(
-                      'التبديل إلى سائق',
+                      title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
+                      style: const TextStyle(
                         color: _DrawerTokens.textPrimary,
                         fontSize: 16,
                         fontWeight: FontWeight.w500,
