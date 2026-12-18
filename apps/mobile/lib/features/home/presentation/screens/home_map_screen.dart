@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
+import 'package:mishwar/l10n/app_localizations.dart';
+
 import '../../../../core/config/app_config.dart';
 import '../../../destination/presentation/screens/destination_screen.dart';
 import '../../../notifications/presentation/screens/notifications_screen.dart';
@@ -71,7 +73,9 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
 
       if (!serviceEnabled) {
         if (animateCamera) {
-          _showMessage('فعّل خدمة الموقع في هاتفك أولاً');
+          _showMessage(
+            AppLocalizations.of(context).locationServiceDisabled,
+          );
         }
         return;
       }
@@ -84,7 +88,9 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
 
       if (permission == geo.LocationPermission.denied) {
         if (animateCamera) {
-          _showMessage('نحتاج إذن الموقع لتحديد مكانك');
+          _showMessage(
+            AppLocalizations.of(context).locationPermissionDenied,
+          );
         }
         return;
       }
@@ -92,7 +98,8 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
       if (permission == geo.LocationPermission.deniedForever) {
         if (animateCamera) {
           _showMessage(
-            'إذن الموقع مرفوض نهائياً. فعّله من إعدادات التطبيق',
+            AppLocalizations.of(context)
+                .locationPermissionPermanentlyDenied,
           );
         }
         return;
@@ -133,8 +140,10 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
         );
       }
     } catch (_) {
-      if (animateCamera) {
-        _showMessage('تعذّر تحديد موقعك. حاول مرة أخرى');
+      if (animateCamera && mounted) {
+        _showMessage(
+          AppLocalizations.of(context).currentLocationError,
+        );
       }
     } finally {
       if (mounted) {
@@ -161,7 +170,8 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
   }
 
   void _showPendingFeature(String feature) {
-    _showMessage('$feature: سيتم تنفيذها في المرحلة التالية');
+    final l10n = AppLocalizations.of(context);
+    _showMessage(l10n.featureComingSoon(feature));
   }
 
   void _openDestinationScreen() {
@@ -233,6 +243,8 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+
     return Scaffold(
       backgroundColor: const Color(0xFFF5F6F7),
       drawer: MishwarSideDrawer(
@@ -242,9 +254,10 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
         onNotificationsTap: _openNotificationsScreen,
         onTripsTap: _openTripsHistoryScreen,
         onLanguageTap: _openLanguageSettingsScreen,
-        onContactTap: () => _handleDrawerFeature('تواصل معنا'),
-        onLogoutTap: () => _handleDrawerFeature('تسجيل الخروج'),
-        onSwitchToDriverTap: () => _handleDrawerFeature('التبديل إلى سائق'),
+        onContactTap: () => _handleDrawerFeature(l10n.contactUs),
+        onLogoutTap: () => _handleDrawerFeature(l10n.logout),
+        onSwitchToDriverTap: () =>
+            _handleDrawerFeature(l10n.switchToDriver),
       ),
       body: Stack(
         fit: StackFit.expand,
@@ -268,9 +281,9 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
           SafeArea(
             child: Stack(
               children: [
-                Positioned(
+                PositionedDirectional(
                   top: 16,
-                  right: 18,
+                  end: 18,
                   child: Builder(
                     builder: (context) => _FloatingButton(
                       icon: Icons.menu_rounded,
@@ -282,8 +295,8 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
                     ),
                   ),
                 ),
-                Positioned(
-                  left: 18,
+                PositionedDirectional(
+                  start: 18,
                   bottom: 148,
                   child: Column(
                     children: [
@@ -292,7 +305,8 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
                         size: 56,
                         iconSize: 25,
                         iconColor: const Color(0xFF55B9AD),
-                        onPressed: () => _showPendingFeature('الدعم'),
+                        onPressed: () =>
+                            _showPendingFeature(l10n.support),
                       ),
                       const SizedBox(height: 14),
                       _FloatingButton(
@@ -392,6 +406,8 @@ class _DestinationBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+
     return Container(
       height: 70,
       decoration: BoxDecoration(
@@ -415,21 +431,21 @@ class _DestinationBar extends StatelessWidget {
         child: InkWell(
           onTap: onPressed,
           borderRadius: BorderRadius.circular(22),
-          child: const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 20),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Row(
               children: [
-                Icon(
+                const Icon(
                   Icons.search_rounded,
                   color: Color(0xFF252638),
                   size: 28,
                 ),
-                SizedBox(width: 14),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Text(
-                    'إلى أين؟',
-                    textAlign: TextAlign.right,
-                    style: TextStyle(
+                    l10n.destinationPrompt,
+                    textAlign: TextAlign.start,
+                    style: const TextStyle(
                       color: Color(0xFF252638),
                       fontSize: 19,
                       fontWeight: FontWeight.w500,
