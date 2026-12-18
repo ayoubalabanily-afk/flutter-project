@@ -1,0 +1,60 @@
+name: MISHWAR Mobile CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/mobile/**'
+      - '.github/workflows/mishwar-mobile-ci.yml'
+
+  pull_request:
+    paths:
+      - 'apps/mobile/**'
+      - '.github/workflows/mishwar-mobile-ci.yml'
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  flutter:
+    name: Flutter Analyze and Build
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.9'
+          channel: stable
+          cache: true
+
+      - name: Flutter version
+        run: flutter --version
+
+      - name: Get dependencies
+        working-directory: apps/mobile
+        run: flutter pub get
+
+      - name: Generate localizations
+        working-directory: apps/mobile
+        run: flutter gen-l10n
+
+      - name: Analyze Flutter code
+        working-directory: apps/mobile
+        run: flutter analyze
+
+      - name: Build Android APK
+        working-directory: apps/mobile
+        run: flutter build apk --debug
