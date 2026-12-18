@@ -16,6 +16,8 @@ dependencies:
 
   intl: any
 
+  shared_preferences: ^2.5.3
+
   mapbox_maps_flutter: ^3.37.0
   geolocator: ^14.2.0
   http: ^1.7.0
