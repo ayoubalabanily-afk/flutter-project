@@ -14,8 +14,6 @@ dependencies:
   flutter_localizations:
     sdk: flutter
 
-  material_ui: ^1.14.0
-
   intl: any
 
   mapbox_maps_flutter: ^3.37.0
