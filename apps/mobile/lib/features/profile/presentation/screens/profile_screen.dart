@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -10,6 +11,8 @@ class ProfileScreen extends StatelessWidget {
     this.rating,
     this.memberYears,
     this.onEditTap,
+    this.accentColor = _ProfilePalette.accent,
+    this.fontFamily,
   });
 
   final String displayName;
@@ -19,45 +22,72 @@ class ProfileScreen extends StatelessWidget {
   final double? rating;
   final int? memberYears;
   final VoidCallback? onEditTap;
-
-  static const Color _textPrimary = Color(0xFF202027);
-  static const Color _textSecondary = Color(0xFF85858D);
-  static const Color _pink = Color(0xFFE84EAD);
-  static const Color _background = Colors.white;
+  final Color accentColor;
+  final String? fontFamily;
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
+    final Widget screen = Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: _background,
+        backgroundColor: _ProfilePalette.background,
         body: SafeArea(
           child: Column(
             children: [
-              _buildAppBar(context),
+              _ProfileAppBar(onEditTap: onEditTap),
               Expanded(
-                child: SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(22, 24, 22, 35),
-                  child: Column(
-                    children: [
-                      _buildProfileHeader(),
-                      const SizedBox(height: 38),
-                      _buildStatistics(),
-                      const SizedBox(height: 76),
-                      _buildInformationCard(
-                        icon: Icons.person_rounded,
-                        title: 'الاسم',
-                        value: displayName,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final double scale =
+                        ((constraints.maxHeight - 12) / 530)
+                            .clamp(0.55, 1.0)
+                            .toDouble();
+
+                    return Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: 520,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 22,
+                            vertical: 6,
+                          ),
+                          child: Column(
+                            mainAxisAlignment:
+                                MainAxisAlignment.spaceEvenly,
+                            children: [
+                              _ProfileHeader(
+                                name: displayName,
+                                image: profileImage,
+                                scale: scale,
+                              ),
+                              _StatsCard(
+                                totalTrips: totalTrips,
+                                rating: rating,
+                                memberYears: memberYears,
+                                accentColor: accentColor,
+                                scale: scale,
+                              ),
+                              _InfoCard(
+                                icon: Icons.person_rounded,
+                                title: 'الاسم',
+                                value: displayName,
+                                scale: scale,
+                              ),
+                              _InfoCard(
+                                icon: Icons.call_rounded,
+                                title: 'رقم الهاتف',
+                                value: phoneNumber,
+                                scale: scale,
+                                isLtrValue: true,
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                      const SizedBox(height: 34),
-                      _buildInformationCard(
-                        icon: Icons.call_rounded,
-                        title: 'رقم الهاتف',
-                        value: phoneNumber,
-                      ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ),
             ],
@@ -65,33 +95,67 @@ class ProfileScreen extends StatelessWidget {
         ),
       ),
     );
-  }
 
-  Widget _buildAppBar(BuildContext context) {
+    if (fontFamily == null || fontFamily!.isEmpty) {
+      return screen;
+    }
+
+    return DefaultTextStyle.merge(
+      style: TextStyle(fontFamily: fontFamily),
+      child: screen,
+    );
+  }
+}
+
+// ─────────────────── الألوان ───────────────────
+
+abstract final class _ProfilePalette {
+  static const Color accent = Color(0xFF55B9AD);
+
+  static const Color background = Colors.white;
+  static const Color textPrimary = Color(0xFF202027);
+  static const Color textSecondary = Color(0xFF85858D);
+
+  static const Color avatarRing = Color(0xFFE5F4F1);
+  static const Color avatarFill = Color(0xFFF2F7F6);
+  static const Color avatarIcon = Color(0xFF9ABBB5);
+
+  static const Color iconDark = Color(0xFF333338);
+  static const Color statsBorder = Color(0xFFECECEF);
+  static const Color cardBorder = Color(0xFFDEDEE2);
+  static const Color divider = Color(0xFFDADADD);
+}
+
+// ─────────────────── الشريط العلوي ───────────────────
+
+class _ProfileAppBar extends StatelessWidget {
+  const _ProfileAppBar({
+    this.onEditTap,
+  });
+
+  final VoidCallback? onEditTap;
+
+  @override
+  Widget build(BuildContext context) {
     return SizedBox(
-      height: 66,
+      height: 60,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 22),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         child: Row(
           children: [
             SizedBox(
               width: 72,
-              child: TextButton(
-                onPressed: onEditTap,
-                style: TextButton.styleFrom(
-                  foregroundColor: _textPrimary,
-                  padding: EdgeInsets.zero,
-                  minimumSize: const Size(60, 44),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: Text(
-                  'تعديل',
-                  style: TextStyle(
-                    color: onEditTap == null
-                        ? _textSecondary
-                        : _textPrimary,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: IconButton(
+                  tooltip: 'رجوع',
+                  onPressed: () {
+                    Navigator.of(context).maybePop();
+                  },
+                  icon: const Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 26,
+                    color: _ProfilePalette.textPrimary,
                   ),
                 ),
               ),
@@ -100,9 +164,11 @@ class ProfileScreen extends StatelessWidget {
               child: Text(
                 'الملف الشخصي',
                 textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: _textPrimary,
-                  fontSize: 25,
+                  color: _ProfilePalette.textPrimary,
+                  fontSize: 24,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -110,18 +176,27 @@ class ProfileScreen extends StatelessWidget {
             SizedBox(
               width: 72,
               child: Align(
-                alignment: Alignment.centerRight,
-                child: IconButton(
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  icon: const Icon(
-                    Icons.arrow_forward_ios_rounded,
-                    size: 27,
-                    color: _textPrimary,
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  onPressed: onEditTap,
+                  style: TextButton.styleFrom(
+                    foregroundColor:
+                        _ProfilePalette.textPrimary,
+                    disabledForegroundColor:
+                        _ProfilePalette.textSecondary,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                    ),
+                    minimumSize: const Size(48, 44),
+                    tapTargetSize:
+                        MaterialTapTargetSize.shrinkWrap,
                   ),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(
-                    minWidth: 42,
-                    minHeight: 44,
+                  child: const Text(
+                    'تعديل',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
@@ -131,77 +206,145 @@ class ProfileScreen extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _buildProfileHeader() {
+// ─────────────────── الصورة والاسم ───────────────────
+
+class _ProfileHeader extends StatelessWidget {
+  const _ProfileHeader({
+    required this.name,
+    required this.scale,
+    this.image,
+  });
+
+  final String name;
+  final ImageProvider? image;
+  final double scale;
+
+  @override
+  Widget build(BuildContext context) {
+    final double imageSize = 132 * scale;
+
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 166,
-          height: 166,
-          padding: const EdgeInsets.all(9),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: const Color(0xFFFFF5FC),
-            border: Border.all(
-              color: const Color(0xFFF8E9F5),
-              width: 2,
-            ),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x12000000),
-                blurRadius: 18,
-                offset: Offset(0, 5),
+        Semantics(
+          label: 'الصورة الشخصية',
+          image: true,
+          child: Container(
+            width: imageSize,
+            height: imageSize,
+            padding: EdgeInsets.all(7 * scale),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: _ProfilePalette.avatarRing,
+              border: Border.all(
+                color: const Color(0xFFD8EEEA),
+                width: 1.5,
               ),
-            ],
-          ),
-          child: ClipOval(
-            child: ColoredBox(
-              color: const Color(0xFFF5F1F5),
-              child: profileImage != null
-                  ? Image(
-                      image: profileImage!,
-                      fit: BoxFit.cover,
-                    )
-                  : const Icon(
-                      Icons.person_rounded,
-                      size: 88,
-                      color: Color(0xFFB6AAB5),
-                    ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x10000000),
+                  blurRadius: 14,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: ClipOval(
+              child: ColoredBox(
+                color: _ProfilePalette.avatarFill,
+                child: image == null
+                    ? _AvatarPlaceholder(scale: scale)
+                    : Image(
+                        image: image!,
+                        fit: BoxFit.cover,
+                        width: double.infinity,
+                        height: double.infinity,
+                        errorBuilder: (
+                          context,
+                          error,
+                          stackTrace,
+                        ) {
+                          return _AvatarPlaceholder(
+                            scale: scale,
+                          );
+                        },
+                      ),
+              ),
             ),
           ),
         ),
-        const SizedBox(height: 34),
-        Text(
-          displayName,
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: _textPrimary,
-            fontSize: 32,
-            fontWeight: FontWeight.w500,
-            height: 1.35,
+        SizedBox(height: 12 * scale),
+        SizedBox(
+          width: double.infinity,
+          child: Text(
+            name,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: _ProfilePalette.textPrimary,
+              fontSize: 28 * scale,
+              fontWeight: FontWeight.w500,
+              height: 1.25,
+            ),
           ),
         ),
       ],
     );
   }
+}
 
-  Widget _buildStatistics() {
+class _AvatarPlaceholder extends StatelessWidget {
+  const _AvatarPlaceholder({
+    required this.scale,
+  });
+
+  final double scale;
+
+  @override
+  Widget build(BuildContext context) {
+    return Icon(
+      Icons.person_rounded,
+      size: 68 * scale,
+      color: _ProfilePalette.avatarIcon,
+    );
+  }
+}
+
+// ─────────────────── الإحصائيات ───────────────────
+
+class _StatsCard extends StatelessWidget {
+  const _StatsCard({
+    required this.totalTrips,
+    required this.rating,
+    required this.memberYears,
+    required this.accentColor,
+    required this.scale,
+  });
+
+  final int? totalTrips;
+  final double? rating;
+  final int? memberYears;
+  final Color accentColor;
+  final double scale;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      height: 150,
+      height: 118 * scale,
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(23),
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: const Color(0xFFEDEDEF),
-          width: 1.5,
+          color: _ProfilePalette.statsBorder,
+          width: 1.2,
         ),
         boxShadow: const [
           BoxShadow(
             color: Color(0x08000000),
-            blurRadius: 8,
+            blurRadius: 9,
             offset: Offset(0, 3),
           ),
         ],
@@ -209,154 +352,202 @@ class ProfileScreen extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: _buildStatItem(
+            child: _StatItem(
               value: totalTrips?.toString() ?? '—',
               label: 'جميع الرحلات',
+              scale: scale,
             ),
           ),
-          _buildVerticalDivider(),
+          _VerticalDivider(scale: scale),
           Expanded(
-            child: _buildRatingItem(),
+            child: _StatItem(
+              value: rating?.toStringAsFixed(1) ?? '—',
+              label: 'التقييم',
+              scale: scale,
+              leading: Icon(
+                Icons.star_rounded,
+                color: accentColor,
+                size: 26 * scale,
+              ),
+            ),
           ),
-          _buildVerticalDivider(),
+          _VerticalDivider(scale: scale),
           Expanded(
-            child: _buildStatItem(
+            child: _StatItem(
               value: memberYears?.toString() ?? '—',
               label: 'سنوات',
+              scale: scale,
             ),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildStatItem({
-    required String value,
-    required String label,
-  }) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Text(
-          value,
-          style: const TextStyle(
-            color: _textPrimary,
-            fontSize: 38,
-            fontWeight: FontWeight.w400,
-            height: 1.25,
-          ),
-        ),
-        const SizedBox(height: 15),
-        Text(
-          label,
-          style: const TextStyle(
-            color: _textSecondary,
-            fontSize: 17,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ],
-    );
-  }
+class _StatItem extends StatelessWidget {
+  const _StatItem({
+    required this.value,
+    required this.label,
+    required this.scale,
+    this.leading,
+  });
 
-  Widget _buildRatingItem() {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.star_rounded,
-              color: _pink,
-              size: 30,
+  final String value;
+  final String label;
+  final double scale;
+  final Widget? leading;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: 5 * scale,
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (leading != null) ...[
+                  leading!,
+                  SizedBox(width: 4 * scale),
+                ],
+                Text(
+                  value,
+                  style: TextStyle(
+                    color: _ProfilePalette.textPrimary,
+                    fontSize: 31 * scale,
+                    height: 1.15,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 7),
-            Text(
-              rating?.toStringAsFixed(1) ?? '—',
-              style: const TextStyle(
-                color: _textPrimary,
-                fontSize: 38,
-                fontWeight: FontWeight.w400,
-                height: 1.25,
+          ),
+          SizedBox(height: 8 * scale),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                color: _ProfilePalette.textSecondary,
+                fontSize: 15 * scale,
+                fontWeight: FontWeight.w500,
               ),
             ),
-          ],
-        ),
-        const SizedBox(height: 15),
-        const Text(
-          'التقييم',
-          style: TextStyle(
-            color: _textSecondary,
-            fontSize: 17,
-            fontWeight: FontWeight.w500,
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
+}
 
-  Widget _buildVerticalDivider() {
+class _VerticalDivider extends StatelessWidget {
+  const _VerticalDivider({
+    required this.scale,
+  });
+
+  final double scale;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
       width: 1,
-      height: 58,
-      color: const Color(0xFFDADADD),
+      height: 44 * scale,
+      color: _ProfilePalette.divider,
     );
   }
+}
 
-  Widget _buildInformationCard({
-    required IconData icon,
-    required String title,
-    required String value,
-  }) {
+// ─────────────────── بطاقات المعلومات ───────────────────
+
+class _InfoCard extends StatelessWidget {
+  const _InfoCard({
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.scale,
+    this.isLtrValue = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String value;
+  final double scale;
+  final bool isLtrValue;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      constraints: const BoxConstraints(
-        minHeight: 160,
-      ),
-      padding: const EdgeInsets.symmetric(
-        horizontal: 27,
-        vertical: 25,
+      height: 106 * scale,
+      padding: EdgeInsets.symmetric(
+        horizontal: 22 * scale,
+        vertical: 12 * scale,
       ),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(27),
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: const Color(0xFFDCDCE0),
-          width: 1.5,
+          color: _ProfilePalette.cardBorder,
+          width: 1.2,
         ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x05000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
       ),
       child: Row(
         children: [
           Icon(
             icon,
-            size: 36,
-            color: const Color(0xFF333338),
+            size: 30 * scale,
+            color: _ProfilePalette.iconDark,
           ),
-          const SizedBox(width: 23),
+          SizedBox(width: 18 * scale),
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: _textPrimary,
-                    fontSize: 23,
-                    fontWeight: FontWeight.w600,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      color: _ProfilePalette.textPrimary,
+                      fontSize: 19 * scale,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 7),
-                Text(
-                  value,
-                  textAlign: TextAlign.start,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: _textSecondary,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w400,
+                SizedBox(height: 5 * scale),
+                SizedBox(
+                  width: double.infinity,
+                  child: Text(
+                    value,
+                    textDirection: isLtrValue
+                        ? TextDirection.ltr
+                        : TextDirection.rtl,
+                    textAlign: isLtrValue
+                        ? TextAlign.right
+                        : TextAlign.start,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: _ProfilePalette.textSecondary,
+                      fontSize: 18 * scale,
+                      fontWeight: FontWeight.w400,
+                    ),
                   ),
                 ),
               ],
