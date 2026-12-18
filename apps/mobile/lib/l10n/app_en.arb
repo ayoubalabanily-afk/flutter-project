@@ -29,5 +29,13 @@
   "noResults": "No results found",
   "tryAgain": "Try again",
   "requiredField": "This field is required",
-  "appNameEnglish": "MISHWAR"
+  "appNameEnglish": "MISHWAR",
+  "home": "Home",
+  "wallet": "Wallet",
+  "notifications": "Notifications",
+  "contactUs": "Contact us",
+  "logout": "Log out",
+  "myAccount": "My Account",
+  "viewProfile": "View profile",
+  "switchToDriver": "Switch to Driver"
 }
