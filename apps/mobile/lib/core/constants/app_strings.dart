@@ -1,33 +1,36 @@
+import 'package:mishwar/l10n/app_localizations.dart';
+
 abstract final class AppStrings {
-  static const String appName = 'مشوار';
+  static String appName(AppLocalizations l10n) => l10n.appName;
 
-  static const String appNameEnglish = 'MISHWAR';
+  static String welcome(AppLocalizations l10n) => l10n.welcome;
 
-  static const String welcome = 'مرحباً بك في مشوار';
+  static String continueText(AppLocalizations l10n) =>
+      l10n.continueText;
 
-  static const String continueText = 'متابعة';
+  static String cancel(AppLocalizations l10n) => l10n.cancel;
 
-  static const String cancel = 'إلغاء';
+  static String confirm(AppLocalizations l10n) => l10n.confirm;
 
-  static const String confirm = 'تأكيد';
+  static String retry(AppLocalizations l10n) => l10n.retry;
 
-  static const String retry = 'إعادة المحاولة';
+  static String loading(AppLocalizations l10n) => l10n.loading;
 
-  static const String loading = 'جاري التحميل';
+  static String error(AppLocalizations l10n) => l10n.error;
 
-  static const String error = 'حدث خطأ غير متوقع';
+  static String networkError(AppLocalizations l10n) =>
+      l10n.networkError;
 
-  static const String networkError = 'تحقق من اتصالك بالإنترنت';
+  static String passenger(AppLocalizations l10n) => l10n.passenger;
 
-  static const String passenger = 'راكب';
+  static String driver(AppLocalizations l10n) => l10n.driver;
 
-  static const String driver = 'سائق';
+  static String trip(AppLocalizations l10n) => l10n.trip;
 
-  static const String trip = 'رحلة';
+  static String tripHistory(AppLocalizations l10n) =>
+      l10n.tripHistory;
 
-  static const String tripHistory = 'سجل الرحلات';
+  static String profile(AppLocalizations l10n) => l10n.profile;
 
-  static const String profile = 'الملف الشخصي';
-
-  static const String settings = 'الإعدادات';
+  static String settings(AppLocalizations l10n) => l10n.settings;
 }
