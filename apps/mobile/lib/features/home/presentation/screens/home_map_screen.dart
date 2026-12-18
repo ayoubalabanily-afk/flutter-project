@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
@@ -7,6 +6,7 @@ import '../../../../core/config/app_config.dart';
 import '../../../destination/presentation/screens/destination_screen.dart';
 import '../../../notifications/presentation/screens/notifications_screen.dart';
 import '../../../profile/presentation/screens/profile_screen.dart';
+import '../../../trips/presentation/screens/trips_history_screen.dart';
 import '../../../wallet/presentation/screens/wallet_screen.dart';
 import '../widgets/mishwar_side_drawer.dart';
 
@@ -201,6 +201,16 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
     );
   }
 
+  void _openTripsHistoryScreen() {
+    _closeDrawer();
+
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const TripsHistoryScreen(),
+      ),
+    );
+  }
+
   void _closeDrawer() {
     Navigator.of(context).pop();
   }
@@ -219,7 +229,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
         onHomeTap: _closeDrawer,
         onWalletTap: _openWalletScreen,
         onNotificationsTap: _openNotificationsScreen,
-        onTripsTap: () => _handleDrawerFeature('سجل الرحلات'),
+        onTripsTap: _openTripsHistoryScreen,
         onLanguageTap: () => _handleDrawerFeature('تغيير اللغة'),
         onContactTap: () => _handleDrawerFeature('تواصل معنا'),
         onLogoutTap: () => _handleDrawerFeature('تسجيل الخروج'),
