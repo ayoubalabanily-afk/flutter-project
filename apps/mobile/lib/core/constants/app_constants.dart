@@ -5,6 +5,12 @@ abstract final class AppConstants {
 
   static const String defaultLocale = 'ar';
 
+  static const List<String> supportedLanguageCodes = [
+    'ar',
+    'en',
+    'fr',
+  ];
+
   static const String defaultCountryCode = 'LY';
 
   static const String defaultCurrency = 'LYD';
