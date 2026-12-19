@@ -4,7 +4,7 @@ import 'package:mishwar/l10n/app_localizations.dart';
 
 import '../core/language/language_controller.dart';
 import '../core/theme/app_theme.dart';
-import '../features/home/presentation/screens/home_map_screen.dart';
+import '../features/auth/presentation/screens/login_screen.dart';
 
 class MishwarApp extends StatefulWidget {
   const MishwarApp({super.key});
@@ -40,7 +40,7 @@ class _MishwarAppState extends State<MishwarApp> {
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates:
               AppLocalizations.localizationsDelegates,
-          home: const HomeMapScreen(),
+          home: const LoginScreen(),
         );
       },
     );
