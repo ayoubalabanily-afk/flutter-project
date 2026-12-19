@@ -18,6 +18,9 @@ class _MishwarAppState extends State<MishwarApp> {
   final LanguageController _languageController =
       LanguageController.instance;
 
+  final GlobalKey<NavigatorState> _navigatorKey =
+      GlobalKey<NavigatorState>();
+
   @override
   void initState() {
     super.initState();
@@ -29,7 +32,7 @@ class _MishwarAppState extends State<MishwarApp> {
   }
 
   void _openOtpScreen(String phoneNumber) {
-    Navigator.of(context).push(
+    _navigatorKey.currentState?.push(
       MaterialPageRoute<void>(
         builder: (context) {
           return OtpVerificationScreen(
@@ -49,6 +52,7 @@ class _MishwarAppState extends State<MishwarApp> {
       animation: _languageController,
       builder: (context, child) {
         return MaterialApp(
+          navigatorKey: _navigatorKey,
           title: 'MISHWAR',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light,
