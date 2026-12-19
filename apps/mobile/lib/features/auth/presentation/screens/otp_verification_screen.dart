@@ -40,7 +40,7 @@ class _OtpVerificationScreenState
   }
 
   String? _validateCode(String? value) {
-    final AppLocalizations l10n = AppLocalizations.of(context)!;
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final String code = value?.trim() ?? '';
 
     if (!RegExp(r'^\d{6}$').hasMatch(code)) {
@@ -51,7 +51,7 @@ class _OtpVerificationScreenState
   }
 
   void _verifyCode() {
-    final AppLocalizations l10n = AppLocalizations.of(context)!;
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
     if (!_formKey.currentState!.validate()) {
       return;
@@ -81,7 +81,7 @@ class _OtpVerificationScreenState
   }
 
   void _resendCode() {
-    final AppLocalizations l10n = AppLocalizations.of(context)!;
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
     if (widget.onResendCode == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -107,7 +107,7 @@ class _OtpVerificationScreenState
 
   @override
   Widget build(BuildContext context) {
-    final AppLocalizations l10n = AppLocalizations.of(context)!;
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
     return Scaffold(
       backgroundColor: AppColors.background,
