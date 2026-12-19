@@ -164,5 +164,20 @@
   "contactChatTitle": "In-app Chat",
   "contactChatDescription": "Contact our support team directly from the MISHWAR app.",
   "contactChatComingSoon": "In-app chat is currently in development.",
-  "contactAvailabilityNote": "We're working to provide reliable support channels to make it easier to reach us."
+  "contactAvailabilityNote": "We're working to provide reliable support channels to make it easier to reach us.",
+  "helpTitle": "Help",
+  "helpSubtitle": "How can we help you?",
+  "helpLastTripTitle": "Your Last Trip",
+  "helpNoLastTripTitle": "No Previous Trips",
+  "helpNoLastTripDescription": "Your latest trip details will appear here after you complete your first trip.",
+  "helpTripDetails": "Trip Details",
+  "helpTripDispute": "Dispute a trip fare or charge",
+  "helpTripDisputeUnavailable": "Trip disputes are not available yet.",
+  "helpDriverNotes": "Share feedback about your driver",
+  "helpVehicleCondition": "Vehicle condition or cleanliness",
+  "helpAllIssues": "Other Issues",
+  "helpViewAllTrips": "View All Trips",
+  "helpChooseTopic": "Choose the topic you need help with.",
+  "helpTopicsTitle": "Help Topics",
+  "helpComingSoon": "This service will be available in a future update."
 }
