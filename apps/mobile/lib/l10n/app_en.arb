@@ -179,5 +179,42 @@
   "helpViewAllTrips": "View All Trips",
   "helpChooseTopic": "Choose the topic you need help with.",
   "helpTopicsTitle": "Help Topics",
-  "helpComingSoon": "This service will be available in a future update."
+  "helpComingSoon": "This service will be available in a future update.",
+  "authWelcomeTitle": "Welcome to MISHWAR",
+  "authWelcomeSubtitle": "Your journey starts here. Sign in with your phone number.",
+  "authPhoneTitle": "Enter your phone number",
+  "authPhoneSubtitle": "We'll use your number to identify your account.",
+  "authPhoneLabel": "Phone number",
+  "authPhoneHint": "9XXXXXXXX",
+  "authCountryCode": "+218",
+  "authContinue": "Continue",
+  "authPhoneRequired": "Please enter your phone number.",
+  "authPhoneInvalid": "Please enter a valid Libyan phone number.",
+  "authOtpTitle": "Verify your number",
+  "authOtpSubtitle": "Enter the verification code to continue.",
+  "authOtpSentTo": "Verification code sent to {phone}",
+  "authOtpHint": "6-digit code",
+  "authOtpInvalid": "Please enter a valid 6-digit code.",
+  "authOtpResend": "Resend code",
+  "authOtpResendCountdown": "Resend code in {seconds} seconds",
+  "@authOtpResendCountdown": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "authOtpVerify": "Verify and continue",
+  "authOtpEditPhone": "Change phone number",
+  "authOtpExpired": "This verification code has expired. Request a new code.",
+  "authCreateAccountTitle": "Create your account",
+  "authCreateAccountSubtitle": "Tell us your name to complete your registration.",
+  "authFullName": "Full name",
+  "authFullNameHint": "Enter your full name",
+  "authFullNameRequired": "Please enter your full name.",
+  "authCreateAccount": "Create account",
+  "authTermsNotice": "By continuing, you agree to MISHWAR's Terms of Service and Privacy Policy.",
+  "authConnectionError": "Unable to connect. Please check your internet connection and try again.",
+  "authGenericError": "Something went wrong. Please try again.",
+  "authDemoNotice": "Phone verification will be available once the authentication service is connected."
 }
