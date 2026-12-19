@@ -7,6 +7,7 @@ import 'package:mishwar/l10n/app_localizations.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../contact/presentation/screens/contact_screen.dart';
 import '../../../destination/presentation/screens/destination_screen.dart';
+import '../../../help/presentation/screens/help_screen.dart';
 import '../../../notifications/presentation/screens/notifications_screen.dart';
 import '../../../profile/presentation/screens/profile_screen.dart';
 import '../../../settings/presentation/screens/language_settings_screen.dart';
@@ -193,6 +194,26 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
     );
   }
 
+  void _openHelpScreen() {
+    _closeDrawer();
+
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => HelpScreen(
+          onViewAllTrips: _openTripsHistoryFromHelp,
+        ),
+      ),
+    );
+  }
+
+  void _openTripsHistoryFromHelp() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const TripsHistoryScreen(),
+      ),
+    );
+  }
+
   void _openProfileScreen() {
     _closeDrawer();
 
@@ -262,6 +283,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
       onWalletTap: _openWalletScreen,
       onNotificationsTap: _openNotificationsScreen,
       onTripsTap: _openTripsHistoryScreen,
+      onHelpTap: _openHelpScreen,
       onLanguageTap: _openLanguageSettingsScreen,
       onContactTap: _openContactScreen,
       onLogoutTap: () => _handleDrawerFeature(l10n.logout),
