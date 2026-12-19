@@ -32,7 +32,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   }
 
   String? _validateName(String? value) {
-    final AppLocalizations l10n = AppLocalizations.of(context)!;
+    final AppLocalizations l10n = AppLocalizations.of(context);
     final String name = value?.trim() ?? '';
 
     if (name.isEmpty) {
@@ -43,7 +43,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   }
 
   void _createAccount() {
-    final AppLocalizations l10n = AppLocalizations.of(context)!;
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
     if (!_formKey.currentState!.validate()) {
       return;
@@ -74,7 +74,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final AppLocalizations l10n = AppLocalizations.of(context)!;
+    final AppLocalizations l10n = AppLocalizations.of(context);
 
     return Scaffold(
       backgroundColor: AppColors.background,
