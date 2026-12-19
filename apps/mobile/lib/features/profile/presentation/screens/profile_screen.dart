@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:mishwar/l10n/app_localizations.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
@@ -27,71 +28,88 @@ class ProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Widget screen = Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        backgroundColor: _ProfilePalette.background,
-        body: SafeArea(
-          child: Column(
-            children: [
-              _ProfileAppBar(onEditTap: onEditTap),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final double scale =
-                        ((constraints.maxHeight - 12) / 530)
-                            .clamp(0.55, 1.0)
-                            .toDouble();
+    final AppLocalizations l10n = AppLocalizations.of(context)!;
+    final TextDirection textDirection = Directionality.of(context);
 
-                    return Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          maxWidth: 520,
+    final String localizedDisplayName =
+        displayName == 'اسم المستخدم'
+            ? l10n.defaultUserName
+            : displayName;
+
+    final Widget screen = Scaffold(
+      backgroundColor: _ProfilePalette.background,
+      body: SafeArea(
+        child: Column(
+          children: [
+            _ProfileAppBar(
+              onEditTap: onEditTap,
+              textDirection: textDirection,
+              backLabel: l10n.back,
+              title: l10n.profile,
+              editLabel: l10n.edit,
+            ),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final double scale =
+                      ((constraints.maxHeight - 12) / 530)
+                          .clamp(0.55, 1.0)
+                          .toDouble();
+
+                  return Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: 520,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 22,
+                          vertical: 6,
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 22,
-                            vertical: 6,
-                          ),
-                          child: Column(
-                            mainAxisAlignment:
-                                MainAxisAlignment.spaceEvenly,
-                            children: [
-                              _ProfileHeader(
-                                name: displayName,
-                                image: profileImage,
-                                scale: scale,
-                              ),
-                              _StatsCard(
-                                totalTrips: totalTrips,
-                                rating: rating,
-                                memberYears: memberYears,
-                                accentColor: accentColor,
-                                scale: scale,
-                              ),
-                              _InfoCard(
-                                icon: Icons.person_rounded,
-                                title: 'الاسم',
-                                value: displayName,
-                                scale: scale,
-                              ),
-                              _InfoCard(
-                                icon: Icons.call_rounded,
-                                title: 'رقم الهاتف',
-                                value: phoneNumber,
-                                scale: scale,
-                                isLtrValue: true,
-                              ),
-                            ],
-                          ),
+                        child: Column(
+                          mainAxisAlignment:
+                              MainAxisAlignment.spaceEvenly,
+                          children: [
+                            _ProfileHeader(
+                              name: localizedDisplayName,
+                              image: profileImage,
+                              scale: scale,
+                              photoLabel: l10n.profilePhoto,
+                            ),
+                            _StatsCard(
+                              totalTrips: totalTrips,
+                              rating: rating,
+                              memberYears: memberYears,
+                              accentColor: accentColor,
+                              scale: scale,
+                              tripsLabel: l10n.allTrips,
+                              ratingLabel: l10n.rating,
+                              yearsLabel: l10n.years,
+                            ),
+                            _InfoCard(
+                              icon: Icons.person_rounded,
+                              title: l10n.name,
+                              value: localizedDisplayName,
+                              scale: scale,
+                              textDirection: textDirection,
+                            ),
+                            _InfoCard(
+                              icon: Icons.call_rounded,
+                              title: l10n.phoneNumber,
+                              value: phoneNumber,
+                              scale: scale,
+                              isLtrValue: true,
+                              textDirection: textDirection,
+                            ),
+                          ],
                         ),
                       ),
-                    );
-                  },
-                ),
+                    ),
+                  );
+                },
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -130,13 +148,23 @@ abstract final class _ProfilePalette {
 
 class _ProfileAppBar extends StatelessWidget {
   const _ProfileAppBar({
+    required this.textDirection,
+    required this.backLabel,
+    required this.title,
+    required this.editLabel,
     this.onEditTap,
   });
 
   final VoidCallback? onEditTap;
+  final TextDirection textDirection;
+  final String backLabel;
+  final String title;
+  final String editLabel;
 
   @override
   Widget build(BuildContext context) {
+    final bool isRtl = textDirection == TextDirection.rtl;
+
     return SizedBox(
       height: 60,
       child: Padding(
@@ -148,25 +176,27 @@ class _ProfileAppBar extends StatelessWidget {
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: IconButton(
-                  tooltip: 'رجوع',
+                  tooltip: backLabel,
                   onPressed: () {
                     Navigator.of(context).maybePop();
                   },
-                  icon: const Icon(
-                    Icons.arrow_forward_ios_rounded,
+                  icon: Icon(
+                    isRtl
+                        ? Icons.arrow_forward_ios_rounded
+                        : Icons.arrow_back_ios_rounded,
                     size: 26,
                     color: _ProfilePalette.textPrimary,
                   ),
                 ),
               ),
             ),
-            const Expanded(
+            Expanded(
               child: Text(
-                'الملف الشخصي',
+                title,
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
+                style: const TextStyle(
                   color: _ProfilePalette.textPrimary,
                   fontSize: 24,
                   fontWeight: FontWeight.w700,
@@ -180,8 +210,7 @@ class _ProfileAppBar extends StatelessWidget {
                 child: TextButton(
                   onPressed: onEditTap,
                   style: TextButton.styleFrom(
-                    foregroundColor:
-                        _ProfilePalette.textPrimary,
+                    foregroundColor: _ProfilePalette.textPrimary,
                     disabledForegroundColor:
                         _ProfilePalette.textSecondary,
                     padding: const EdgeInsets.symmetric(
@@ -191,9 +220,9 @@ class _ProfileAppBar extends StatelessWidget {
                     tapTargetSize:
                         MaterialTapTargetSize.shrinkWrap,
                   ),
-                  child: const Text(
-                    'تعديل',
-                    style: TextStyle(
+                  child: Text(
+                    editLabel,
+                    style: const TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w600,
                     ),
@@ -214,12 +243,14 @@ class _ProfileHeader extends StatelessWidget {
   const _ProfileHeader({
     required this.name,
     required this.scale,
+    required this.photoLabel,
     this.image,
   });
 
   final String name;
   final ImageProvider? image;
   final double scale;
+  final String photoLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -229,7 +260,7 @@ class _ProfileHeader extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Semantics(
-          label: 'الصورة الشخصية',
+          label: photoLabel,
           image: true,
           child: Container(
             width: imageSize,
@@ -321,6 +352,9 @@ class _StatsCard extends StatelessWidget {
     required this.memberYears,
     required this.accentColor,
     required this.scale,
+    required this.tripsLabel,
+    required this.ratingLabel,
+    required this.yearsLabel,
   });
 
   final int? totalTrips;
@@ -328,6 +362,9 @@ class _StatsCard extends StatelessWidget {
   final int? memberYears;
   final Color accentColor;
   final double scale;
+  final String tripsLabel;
+  final String ratingLabel;
+  final String yearsLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -354,7 +391,7 @@ class _StatsCard extends StatelessWidget {
           Expanded(
             child: _StatItem(
               value: totalTrips?.toString() ?? '—',
-              label: 'جميع الرحلات',
+              label: tripsLabel,
               scale: scale,
             ),
           ),
@@ -362,7 +399,7 @@ class _StatsCard extends StatelessWidget {
           Expanded(
             child: _StatItem(
               value: rating?.toStringAsFixed(1) ?? '—',
-              label: 'التقييم',
+              label: ratingLabel,
               scale: scale,
               leading: Icon(
                 Icons.star_rounded,
@@ -375,7 +412,7 @@ class _StatsCard extends StatelessWidget {
           Expanded(
             child: _StatItem(
               value: memberYears?.toString() ?? '—',
-              label: 'سنوات',
+              label: yearsLabel,
               scale: scale,
             ),
           ),
@@ -472,6 +509,7 @@ class _InfoCard extends StatelessWidget {
     required this.title,
     required this.value,
     required this.scale,
+    required this.textDirection,
     this.isLtrValue = false,
   });
 
@@ -480,6 +518,7 @@ class _InfoCard extends StatelessWidget {
   final String value;
   final double scale;
   final bool isLtrValue;
+  final TextDirection textDirection;
 
   @override
   Widget build(BuildContext context) {
@@ -537,10 +576,8 @@ class _InfoCard extends StatelessWidget {
                     value,
                     textDirection: isLtrValue
                         ? TextDirection.ltr
-                        : TextDirection.rtl,
-                    textAlign: isLtrValue
-                        ? TextAlign.right
-                        : TextAlign.start,
+                        : textDirection,
+                    textAlign: TextAlign.end,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
