@@ -5,7 +5,6 @@ import 'package:mishwar/l10n/app_localizations.dart';
 class ContactScreen extends StatelessWidget {
   const ContactScreen({super.key});
 
-  static const Color _primary = Color(0xFF55B9AD);
   static const Color _primaryDark = Color(0xFF278F84);
   static const Color _ink = Color(0xFF252638);
   static const Color _muted = Color(0xFF777986);
