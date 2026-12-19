@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mishwar/l10n/app_localizations.dart';
 
 import '../../../../core/theme/app_theme.dart';
 
@@ -39,13 +40,20 @@ class RideHistoryItem {
 }
 
 enum _TripsFilter {
-  all('الكل'),
-  completed('مكتملة'),
-  cancelled('ملغاة');
+  all,
+  completed,
+  cancelled;
 
-  const _TripsFilter(this.label);
-
-  final String label;
+  String label(AppLocalizations l10n) {
+    switch (this) {
+      case _TripsFilter.all:
+        return l10n.all;
+      case _TripsFilter.completed:
+        return l10n.completed;
+      case _TripsFilter.cancelled:
+        return l10n.cancelled;
+    }
+  }
 
   bool matches(RideHistoryItem ride) {
     switch (this) {
@@ -94,31 +102,36 @@ const List<FontFeature> _tabularFigures = [
   FontFeature.tabularFigures(),
 ];
 
-const List<String> _arabicMonths = [
-  'يناير',
-  'فبراير',
-  'مارس',
-  'أبريل',
-  'مايو',
-  'يونيو',
-  'يوليو',
-  'أغسطس',
-  'سبتمبر',
-  'أكتوبر',
-  'نوفمبر',
-  'ديسمبر',
-];
+String _formatDate(
+  AppLocalizations l10n,
+  DateTime date,
+) {
+  final months = [
+    l10n.january,
+    l10n.february,
+    l10n.march,
+    l10n.april,
+    l10n.may,
+    l10n.june,
+    l10n.july,
+    l10n.august,
+    l10n.september,
+    l10n.october,
+    l10n.november,
+    l10n.december,
+  ];
 
-String _formatDate(DateTime date) {
   final hour = date.hour % 12 == 0
       ? 12
       : date.hour % 12;
 
   final minute = date.minute.toString().padLeft(2, '0');
 
-  final period = date.hour >= 12 ? 'م' : 'ص';
+  final period = date.hour >= 12
+      ? l10n.pm
+      : l10n.am;
 
-  return '${date.day} ${_arabicMonths[date.month - 1]} · '
+  return '${date.day} ${months[date.month - 1]} · '
       '${hour.toString().padLeft(2, '0')}:$minute $period';
 }
 
@@ -153,6 +166,10 @@ class _TripsHistoryScreenState extends State<TripsHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+
+    final isArabic = l10n.localeName == 'ar';
+
     final allRides = widget.rides;
 
     final filteredRides = allRides
@@ -163,10 +180,11 @@ class _TripsHistoryScreenState extends State<TripsHistoryScreen> {
         widget.showFilterBar && allRides.isNotEmpty;
 
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection:
+          isArabic ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         backgroundColor: _TripsColors.background,
-        appBar: _buildAppBar(context),
+        appBar: _buildAppBar(context, l10n, isArabic),
         body: SafeArea(
           top: false,
           child: Column(
@@ -175,6 +193,7 @@ class _TripsHistoryScreenState extends State<TripsHistoryScreen> {
                 _FilterBar(
                   selected: _filter,
                   rides: allRides,
+                  l10n: l10n,
                   onChanged: (filter) {
                     setState(() {
                       _filter = filter;
@@ -182,7 +201,11 @@ class _TripsHistoryScreenState extends State<TripsHistoryScreen> {
                   },
                 ),
               Expanded(
-                child: _buildBody(filteredRides, showFilters),
+                child: _buildBody(
+                  filteredRides,
+                  showFilters,
+                  l10n,
+                ),
               ),
             ],
           ),
@@ -191,7 +214,11 @@ class _TripsHistoryScreenState extends State<TripsHistoryScreen> {
     );
   }
 
-  PreferredSizeWidget _buildAppBar(BuildContext context) {
+  PreferredSizeWidget _buildAppBar(
+    BuildContext context,
+    AppLocalizations l10n,
+    bool isArabic,
+  ) {
     return AppBar(
       toolbarHeight: 68,
       backgroundColor: _TripsColors.surface,
@@ -199,9 +226,9 @@ class _TripsHistoryScreenState extends State<TripsHistoryScreen> {
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: true,
-      title: const Text(
-        'سجل الرحلات',
-        style: TextStyle(
+      title: Text(
+        l10n.tripHistory,
+        style: const TextStyle(
           color: _TripsColors.textPrimary,
           fontSize: 21,
           fontWeight: FontWeight.w800,
@@ -210,11 +237,13 @@ class _TripsHistoryScreenState extends State<TripsHistoryScreen> {
       ),
       leadingWidth: 64,
       leading: IconButton(
-        tooltip: 'رجوع',
+        tooltip: l10n.backTooltip,
         onPressed: () => Navigator.of(context).maybePop(),
         splashRadius: 24,
-        icon: const Icon(
-          Icons.chevron_right_rounded,
+        icon: Icon(
+          isArabic
+              ? Icons.chevron_right_rounded
+              : Icons.chevron_left_rounded,
           color: _TripsColors.textPrimary,
           size: 35,
         ),
@@ -235,6 +264,7 @@ class _TripsHistoryScreenState extends State<TripsHistoryScreen> {
   Widget _buildBody(
     List<RideHistoryItem> rides,
     bool showFilters,
+    AppLocalizations l10n,
   ) {
     if (widget.isLoading && widget.rides.isEmpty) {
       return const Center(
@@ -261,6 +291,7 @@ class _TripsHistoryScreenState extends State<TripsHistoryScreen> {
             height: 390,
             child: _EmptyTrips(
               isFiltered: widget.rides.isNotEmpty,
+              l10n: l10n,
             ),
           ),
         ],
@@ -285,6 +316,7 @@ class _TripsHistoryScreenState extends State<TripsHistoryScreen> {
 
         return _RideHistoryCard(
           ride: ride,
+          l10n: l10n,
           onTap: widget.onRideTap == null
               ? null
               : () => widget.onRideTap!(ride),
@@ -317,11 +349,13 @@ class _FilterBar extends StatelessWidget {
   const _FilterBar({
     required this.selected,
     required this.rides,
+    required this.l10n,
     required this.onChanged,
   });
 
   final _TripsFilter selected;
   final List<RideHistoryItem> rides;
+  final AppLocalizations l10n;
   final ValueChanged<_TripsFilter> onChanged;
 
   int _countFor(_TripsFilter filter) {
@@ -339,7 +373,7 @@ class _FilterBar extends StatelessWidget {
           children: [
             for (final filter in _TripsFilter.values) ...[
               _FilterChip(
-                label: filter.label,
+                label: filter.label(l10n),
                 count: _countFor(filter),
                 selected: selected == filter,
                 onTap: () => onChanged(filter),
@@ -454,10 +488,12 @@ class _FilterChip extends StatelessWidget {
 class _RideHistoryCard extends StatelessWidget {
   const _RideHistoryCard({
     required this.ride,
+    required this.l10n,
     this.onTap,
   });
 
   final RideHistoryItem ride;
+  final AppLocalizations l10n;
   final VoidCallback? onTap;
 
   @override
@@ -467,14 +503,19 @@ class _RideHistoryCard extends StatelessWidget {
         : _TripsColors.cancelled;
 
     final statusLabel = ride.isCompleted
-        ? 'مكتملة'
-        : 'ملغاة';
+        ? l10n.completed
+        : l10n.cancelled;
+
+    final price = ride.price.toStringAsFixed(1);
 
     return Semantics(
       container: true,
-      label: 'رحلة $statusLabel من ${ride.pickup} '
-          'إلى ${ride.destination}، '
-          'السعر ${ride.price.toStringAsFixed(1)} دينار',
+      label: l10n.tripAccessibilityLabel(
+        statusLabel,
+        ride.pickup,
+        ride.destination,
+        '$price ${l10n.currencyLYD}',
+      ),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: _TripsColors.surface,
@@ -537,6 +578,7 @@ class _RideHistoryCard extends StatelessWidget {
                             rating: ride.hasRating
                                 ? ride.rating
                                 : null,
+                            l10n: l10n,
                           ),
                         ),
                       ],
@@ -549,7 +591,6 @@ class _RideHistoryCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   Row(
-                    textDirection: TextDirection.rtl,
                     children: [
                       Expanded(
                         child: Row(
@@ -562,9 +603,10 @@ class _RideHistoryCard extends StatelessWidget {
                             const SizedBox(width: 6),
                             Flexible(
                               child: Text(
-                                _formatDate(ride.date),
+                                _formatDate(l10n, ride.date),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
+                                textDirection: TextDirection.ltr,
                                 style: const TextStyle(
                                   color: _TripsColors.textSecondary,
                                   fontSize: 12,
@@ -662,7 +704,6 @@ class _RouteDetails extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      textDirection: TextDirection.rtl,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         const SizedBox(
@@ -692,7 +733,7 @@ class _RouteDetails extends StatelessWidget {
                 pickup,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.right,
+                textAlign: TextAlign.start,
                 style: _routeTextStyle,
               ),
               const SizedBox(height: 12),
@@ -700,7 +741,7 @@ class _RouteDetails extends StatelessWidget {
                 destination,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.right,
+                textAlign: TextAlign.start,
                 style: _routeTextStyle,
               ),
             ],
@@ -833,10 +874,12 @@ class _PriceDetails extends StatelessWidget {
   const _PriceDetails({
     required this.price,
     required this.rating,
+    required this.l10n,
   });
 
   final double price;
   final double? rating;
+  final AppLocalizations l10n;
 
   @override
   Widget build(BuildContext context) {
@@ -844,9 +887,9 @@ class _PriceDetails extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        const Text(
-          'السعر',
-          style: TextStyle(
+        Text(
+          l10n.price,
+          style: const TextStyle(
             color: _TripsColors.textLabel,
             fontSize: 12,
             fontWeight: FontWeight.w600,
@@ -860,9 +903,9 @@ class _PriceDetails extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              const Text(
-                'د.ل',
-                style: TextStyle(
+              Text(
+                l10n.currencyLYD,
+                style: const TextStyle(
                   color: _TripsColors.pickup,
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
@@ -884,7 +927,10 @@ class _PriceDetails extends StatelessWidget {
         ),
         const SizedBox(height: 7),
         if (rating != null)
-          _StarRating(rating: rating!)
+          _StarRating(
+            rating: rating!,
+            l10n: l10n,
+          )
         else
           const SizedBox(height: 14),
       ],
@@ -899,16 +945,20 @@ class _PriceDetails extends StatelessWidget {
 class _StarRating extends StatelessWidget {
   const _StarRating({
     required this.rating,
+    required this.l10n,
   });
 
   final double rating;
+  final AppLocalizations l10n;
 
   @override
   Widget build(BuildContext context) {
     final value = rating.clamp(0.0, 5.0).toDouble();
 
     return Semantics(
-      label: 'التقييم ${value.toStringAsFixed(1)} من 5',
+      label: l10n.ratingOutOfFive(
+        value.toStringAsFixed(1),
+      ),
       child: ExcludeSemantics(
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -967,9 +1017,11 @@ class _StarRating extends StatelessWidget {
 class _EmptyTrips extends StatelessWidget {
   const _EmptyTrips({
     required this.isFiltered,
+    required this.l10n,
   });
 
   final bool isFiltered;
+  final AppLocalizations l10n;
 
   @override
   Widget build(BuildContext context) {
@@ -1005,8 +1057,8 @@ class _EmptyTrips extends StatelessWidget {
             const SizedBox(height: 25),
             Text(
               isFiltered
-                  ? 'لا توجد رحلات في هذا التصنيف'
-                  : 'لا توجد رحلات حتى الآن',
+                  ? l10n.noTripsInFilter
+                  : l10n.noTripsYet,
               textAlign: TextAlign.center,
               style: const TextStyle(
                 color: _TripsColors.textPrimary,
@@ -1018,9 +1070,8 @@ class _EmptyTrips extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               isFiltered
-                  ? 'ستظهر الرحلات هنا عند توفرها ضمن هذا التصنيف.'
-                  : 'عندما تقوم بأول رحلة مع مشوار، '
-                      'ستجد تفاصيلها هنا بسهولة.',
+                  ? l10n.tripsFilterEmptyDescription
+                  : l10n.tripsEmptyDescription,
               textAlign: TextAlign.center,
               style: const TextStyle(
                 color: _TripsColors.textSecondary,
