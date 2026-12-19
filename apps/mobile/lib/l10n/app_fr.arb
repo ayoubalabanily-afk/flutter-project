@@ -179,5 +179,42 @@
   "helpViewAllTrips": "Voir tous les trajets",
   "helpChooseTopic": "Choisissez le sujet pour lequel vous avez besoin d'aide.",
   "helpTopicsTitle": "Rubriques d'aide",
-  "helpComingSoon": "Ce service sera disponible dans une prochaine mise à jour."
+  "helpComingSoon": "Ce service sera disponible dans une prochaine mise à jour.",
+  "authWelcomeTitle": "Bienvenue sur MISHWAR",
+  "authWelcomeSubtitle": "Votre prochain trajet commence ici. Connectez-vous avec votre numéro de téléphone.",
+  "authPhoneTitle": "Saisissez votre numéro de téléphone",
+  "authPhoneSubtitle": "Votre numéro nous permettra de retrouver votre compte.",
+  "authPhoneLabel": "Numéro de téléphone",
+  "authPhoneHint": "9XXXXXXXX",
+  "authCountryCode": "+218",
+  "authContinue": "Continuer",
+  "authPhoneRequired": "Veuillez saisir votre numéro de téléphone.",
+  "authPhoneInvalid": "Veuillez saisir un numéro de téléphone libyen valide.",
+  "authOtpTitle": "Vérifiez votre numéro",
+  "authOtpSubtitle": "Saisissez le code de vérification pour continuer.",
+  "authOtpSentTo": "Le code de vérification a été envoyé au {phone}",
+  "authOtpHint": "Code à 6 chiffres",
+  "authOtpInvalid": "Veuillez saisir un code valide à 6 chiffres.",
+  "authOtpResend": "Renvoyer le code",
+  "authOtpResendCountdown": "Vous pourrez demander un nouveau code dans {seconds} secondes",
+  "@authOtpResendCountdown": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "authOtpVerify": "Vérifier et continuer",
+  "authOtpEditPhone": "Modifier le numéro",
+  "authOtpExpired": "Ce code a expiré. Veuillez en demander un nouveau.",
+  "authCreateAccountTitle": "Créer votre compte",
+  "authCreateAccountSubtitle": "Indiquez votre nom pour finaliser votre inscription.",
+  "authFullName": "Nom complet",
+  "authFullNameHint": "Saisissez votre nom complet",
+  "authFullNameRequired": "Veuillez saisir votre nom complet.",
+  "authCreateAccount": "Créer mon compte",
+  "authTermsNotice": "En continuant, vous acceptez les conditions d'utilisation et la politique de confidentialité de MISHWAR.",
+  "authConnectionError": "Connexion impossible. Vérifiez votre connexion Internet et réessayez.",
+  "authGenericError": "Une erreur s'est produite. Veuillez réessayer.",
+  "authDemoNotice": "La vérification par SMS sera disponible lorsque le service d'authentification sera connecté."
 }
