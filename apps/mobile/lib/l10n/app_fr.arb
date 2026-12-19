@@ -164,5 +164,20 @@
   "contactChatTitle": "Messagerie intégrée",
   "contactChatDescription": "Échangez avec notre équipe d'assistance directement depuis l'application MISHWAR.",
   "contactChatComingSoon": "La messagerie intégrée est en cours de préparation.",
-  "contactAvailabilityNote": "Nous préparons des moyens de contact fiables pour vous permettre de joindre facilement notre équipe."
+  "contactAvailabilityNote": "Nous préparons des moyens de contact fiables pour vous permettre de joindre facilement notre équipe.",
+  "helpTitle": "Aide",
+  "helpSubtitle": "Comment pouvons-nous vous aider ?",
+  "helpLastTripTitle": "Votre dernier trajet",
+  "helpNoLastTripTitle": "Aucun trajet précédent",
+  "helpNoLastTripDescription": "Les détails de votre dernier trajet apparaîtront ici après votre première course.",
+  "helpTripDetails": "Détails du trajet",
+  "helpTripDispute": "Contester le prix ou les frais du trajet",
+  "helpTripDisputeUnavailable": "Le service de contestation des trajets n'est pas encore disponible.",
+  "helpDriverNotes": "Signaler un problème concernant le chauffeur",
+  "helpVehicleCondition": "État ou propreté du véhicule",
+  "helpAllIssues": "Autres problèmes",
+  "helpViewAllTrips": "Voir tous les trajets",
+  "helpChooseTopic": "Choisissez le sujet pour lequel vous avez besoin d'aide.",
+  "helpTopicsTitle": "Rubriques d'aide",
+  "helpComingSoon": "Ce service sera disponible dans une prochaine mise à jour."
 }
