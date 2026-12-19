@@ -244,21 +244,27 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+
+    final sideDrawer = MishwarSideDrawer(
+      onProfileTap: _openProfileScreen,
+      onHomeTap: _closeDrawer,
+      onWalletTap: _openWalletScreen,
+      onNotificationsTap: _openNotificationsScreen,
+      onTripsTap: _openTripsHistoryScreen,
+      onLanguageTap: _openLanguageSettingsScreen,
+      onContactTap: () => _handleDrawerFeature(l10n.contactUs),
+      onLogoutTap: () => _handleDrawerFeature(l10n.logout),
+      onSwitchToDriverTap: () =>
+          _handleDrawerFeature(l10n.switchToDriver),
+    );
 
     return Scaffold(
       backgroundColor: const Color(0xFFF5F6F7),
-      drawer: MishwarSideDrawer(
-        onProfileTap: _openProfileScreen,
-        onHomeTap: _closeDrawer,
-        onWalletTap: _openWalletScreen,
-        onNotificationsTap: _openNotificationsScreen,
-        onTripsTap: _openTripsHistoryScreen,
-        onLanguageTap: _openLanguageSettingsScreen,
-        onContactTap: () => _handleDrawerFeature(l10n.contactUs),
-        onLogoutTap: () => _handleDrawerFeature(l10n.logout),
-        onSwitchToDriverTap: () =>
-            _handleDrawerFeature(l10n.switchToDriver),
-      ),
+
+      drawer: isRtl ? null : sideDrawer,
+      endDrawer: isRtl ? sideDrawer : null,
+
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -290,7 +296,11 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
                       size: 56,
                       iconSize: 25,
                       onPressed: () {
-                        Scaffold.of(context).openDrawer();
+                        if (isRtl) {
+                          Scaffold.of(context).openEndDrawer();
+                        } else {
+                          Scaffold.of(context).openDrawer();
+                        }
                       },
                     ),
                   ),
