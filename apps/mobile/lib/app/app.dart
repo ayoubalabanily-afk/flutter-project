@@ -5,6 +5,7 @@ import 'package:mishwar/l10n/app_localizations.dart';
 import '../core/language/language_controller.dart';
 import '../core/theme/app_theme.dart';
 import '../features/auth/presentation/screens/login_screen.dart';
+import '../features/auth/presentation/screens/otp_verification_screen.dart';
 
 class MishwarApp extends StatefulWidget {
   const MishwarApp({super.key});
@@ -27,6 +28,21 @@ class _MishwarAppState extends State<MishwarApp> {
     await _languageController.loadSavedLanguage();
   }
 
+  void _openOtpScreen(String phoneNumber) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) {
+          return OtpVerificationScreen(
+            phoneNumber: phoneNumber,
+            onEditPhone: () {
+              Navigator.of(context).pop();
+            },
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -40,7 +56,9 @@ class _MishwarAppState extends State<MishwarApp> {
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates:
               AppLocalizations.localizationsDelegates,
-          home: const LoginScreen(),
+          home: LoginScreen(
+            onContinue: _openOtpScreen,
+          ),
         );
       },
     );
