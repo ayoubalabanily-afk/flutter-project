@@ -1,5 +1,5 @@
-
 import 'package:flutter/material.dart';
+import 'package:mishwar/l10n/app_localizations.dart';
 
 import '../../../../core/theme/app_theme.dart';
 
@@ -15,7 +15,10 @@ class WalletScreen extends StatelessWidget {
   final bool isWalletEnabled;
   final VoidCallback? onChargeTap;
 
-  void _handleChargeTap(BuildContext context) {
+  void _handleChargeTap(
+    BuildContext context,
+    AppLocalizations l10n,
+  ) {
     if (onChargeTap != null) {
       onChargeTap!();
       return;
@@ -31,28 +34,25 @@ class WalletScreen extends StatelessWidget {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
-          content: const Directionality(
-            textDirection: TextDirection.rtl,
-            child: Row(
-              children: [
-                Icon(
-                  Icons.info_outline_rounded,
-                  color: _WalletColors.mint,
-                  size: 21,
-                ),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'خدمة الدفع الإلكتروني غير مفعّلة حالياً',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
+          content: Row(
+            children: [
+              const Icon(
+                Icons.info_outline_rounded,
+                color: _WalletColors.mint,
+                size: 21,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  l10n.paymentServiceUnavailable,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       );
@@ -60,8 +60,12 @@ class WalletScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final isArabic = l10n.localeName == 'ar';
+
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection:
+          isArabic ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         backgroundColor: AppColors.background,
         appBar: AppBar(
@@ -72,10 +76,13 @@ class WalletScreen extends StatelessWidget {
           centerTitle: false,
           leadingWidth: 68,
           titleSpacing: 4,
-          leading: const _WalletBackButton(),
-          title: const Text(
-            'المحفظة',
-            style: TextStyle(
+          leading: _WalletBackButton(
+            isArabic: isArabic,
+            tooltip: l10n.backTooltip,
+          ),
+          title: Text(
+            l10n.wallet,
+            style: const TextStyle(
               color: AppColors.textPrimary,
               fontSize: 22,
               fontWeight: FontWeight.w800,
@@ -97,26 +104,28 @@ class WalletScreen extends StatelessWidget {
                       child: _BalanceCard(
                         balance: balance,
                         isWalletEnabled: isWalletEnabled,
-                        onChargeTap: () => _handleChargeTap(context),
+                        l10n: l10n,
+                        onChargeTap: () =>
+                            _handleChargeTap(context, l10n),
                       ),
                     ),
                     const SizedBox(height: 30),
-                    const _WalletReveal(
+                    _WalletReveal(
                       order: 1,
                       child: _SectionHeader(
-                        title: 'سجل الشحن',
-                        subtitle: 'تابع عمليات شحن محفظتك',
+                        title: l10n.topUpHistory,
+                        subtitle: l10n.topUpHistorySubtitle,
                       ),
                     ),
                     const SizedBox(height: 15),
-                    const _WalletReveal(
+                    _WalletReveal(
                       order: 2,
-                      child: _EmptyTransactions(),
+                      child: _EmptyTransactions(l10n: l10n),
                     ),
                     const SizedBox(height: 22),
-                    const _WalletReveal(
+                    _WalletReveal(
                       order: 3,
-                      child: _PaymentInformation(),
+                      child: _PaymentInformation(l10n: l10n),
                     ),
                   ],
                 ),
@@ -176,7 +185,13 @@ class _WalletReveal extends StatelessWidget {
 // ───────────────────── زر الرجوع ─────────────────────
 
 class _WalletBackButton extends StatelessWidget {
-  const _WalletBackButton();
+  const _WalletBackButton({
+    required this.isArabic,
+    required this.tooltip,
+  });
+
+  final bool isArabic;
+  final String tooltip;
 
   @override
   Widget build(BuildContext context) {
@@ -187,7 +202,7 @@ class _WalletBackButton extends StatelessWidget {
         bottom: 6,
       ),
       child: Tooltip(
-        message: 'رجوع',
+        message: tooltip,
         child: Material(
           color: AppColors.surface,
           shape: RoundedRectangleBorder(
@@ -200,11 +215,13 @@ class _WalletBackButton extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(16),
             onTap: () => Navigator.of(context).maybePop(),
-            child: const SizedBox(
+            child: SizedBox(
               width: 44,
               height: 44,
               child: Icon(
-                Icons.arrow_forward_rounded,
+                isArabic
+                    ? Icons.arrow_forward_rounded
+                    : Icons.arrow_back_rounded,
                 size: 22,
                 color: AppColors.textPrimary,
               ),
@@ -222,16 +239,19 @@ class _BalanceCard extends StatelessWidget {
   const _BalanceCard({
     required this.balance,
     required this.isWalletEnabled,
+    required this.l10n,
     required this.onChargeTap,
   });
 
   final double? balance;
   final bool isWalletEnabled;
+  final AppLocalizations l10n;
   final VoidCallback onChargeTap;
 
   @override
   Widget build(BuildContext context) {
     final bool hasBalance = balance != null;
+
     final String amount = hasBalance
         ? balance!.toStringAsFixed(2)
         : '— — —';
@@ -301,23 +321,26 @@ class _BalanceCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'رصيد المحفظة',
-                        style: TextStyle(
+                        l10n.walletBalance,
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
-                    _WalletStatus(isActive: isWalletEnabled),
+                    _WalletStatus(
+                      isActive: isWalletEnabled,
+                      l10n: l10n,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 32),
-                const Text(
-                  'الرصيد الحالي',
-                  style: TextStyle(
+                Text(
+                  l10n.currentBalance,
+                  style: const TextStyle(
                     color: _WalletColors.muted,
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
@@ -349,9 +372,9 @@ class _BalanceCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 9),
-                    const Text(
-                      'د.ل',
-                      style: TextStyle(
+                    Text(
+                      l10n.currencyLYD,
+                      style: const TextStyle(
                         color: _WalletColors.muted,
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
@@ -374,8 +397,8 @@ class _BalanceCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         isWalletEnabled
-                            ? 'المحفظة مفعّلة.'
-                            : 'سيظهر رصيدك بعد ربط المحفظة بالخدمة.',
+                            ? l10n.walletEnabled
+                            : l10n.walletPendingActivation,
                         style: const TextStyle(
                           color: _WalletColors.muted,
                           fontSize: 12,
@@ -408,9 +431,9 @@ class _BalanceCard extends StatelessWidget {
                       Icons.add_circle_outline_rounded,
                       size: 22,
                     ),
-                    label: const Text(
-                      'شحن المحفظة',
-                      style: TextStyle(
+                    label: Text(
+                      l10n.chargeWallet,
+                      style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w800,
                       ),
@@ -451,9 +474,13 @@ class _DecorativeCircle extends StatelessWidget {
 }
 
 class _WalletStatus extends StatelessWidget {
-  const _WalletStatus({required this.isActive});
+  const _WalletStatus({
+    required this.isActive,
+    required this.l10n,
+  });
 
   final bool isActive;
+  final AppLocalizations l10n;
 
   @override
   Widget build(BuildContext context) {
@@ -486,7 +513,7 @@ class _WalletStatus extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Text(
-            isActive ? 'نشط' : 'غير متاح',
+            isActive ? l10n.active : l10n.unavailable,
             style: TextStyle(
               color: color,
               fontSize: 11,
@@ -554,7 +581,11 @@ class _SectionHeader extends StatelessWidget {
 // ───────────────────── سجل الشحن الفارغ ─────────────────────
 
 class _EmptyTransactions extends StatelessWidget {
-  const _EmptyTransactions();
+  const _EmptyTransactions({
+    required this.l10n,
+  });
+
+  final AppLocalizations l10n;
 
   @override
   Widget build(BuildContext context) {
@@ -605,19 +636,19 @@ class _EmptyTransactions extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 19),
-          const Text(
-            'لا توجد عمليات شحن',
-            style: TextStyle(
+          Text(
+            l10n.noTopUps,
+            style: const TextStyle(
               color: AppColors.textPrimary,
               fontSize: 16,
               fontWeight: FontWeight.w800,
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'ستظهر هنا تفاصيل عمليات الشحن\nبعد توفر خدمة المحفظة.',
+          Text(
+            l10n.topUpsEmptyDescription,
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: const TextStyle(
               color: AppColors.textSecondary,
               fontSize: 12.5,
               height: 1.8,
@@ -632,7 +663,11 @@ class _EmptyTransactions extends StatelessWidget {
 // ───────────────────── طريقة الشحن ─────────────────────
 
 class _PaymentInformation extends StatelessWidget {
-  const _PaymentInformation();
+  const _PaymentInformation({
+    required this.l10n,
+  });
+
+  final AppLocalizations l10n;
 
   @override
   Widget build(BuildContext context) {
@@ -662,22 +697,22 @@ class _PaymentInformation extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 13),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'طريقة الشحن',
-                  style: TextStyle(
+                  l10n.topUpMethod,
+                  style: const TextStyle(
                     color: AppColors.textPrimary,
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                SizedBox(height: 6),
+                const SizedBox(height: 6),
                 Text(
-                  'الدفع الإلكتروني فقط. ستتوفر عملية الشحن بعد ربط مزود الدفع الإلكتروني.',
-                  style: TextStyle(
+                  l10n.onlinePaymentOnlyInfo,
+                  style: const TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 12,
                     height: 1.7,
