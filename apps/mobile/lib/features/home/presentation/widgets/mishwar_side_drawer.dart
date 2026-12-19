@@ -13,6 +13,7 @@ class MishwarSideDrawer extends StatelessWidget {
     this.onWalletTap,
     this.onNotificationsTap,
     this.onTripsTap,
+    this.onHelpTap,
     this.onLanguageTap,
     this.onContactTap,
     this.onLogoutTap,
@@ -28,6 +29,7 @@ class MishwarSideDrawer extends StatelessWidget {
   final VoidCallback? onWalletTap;
   final VoidCallback? onNotificationsTap;
   final VoidCallback? onTripsTap;
+  final VoidCallback? onHelpTap;
   final VoidCallback? onLanguageTap;
   final VoidCallback? onContactTap;
   final VoidCallback? onLogoutTap;
@@ -67,6 +69,11 @@ class MishwarSideDrawer extends StatelessWidget {
         ),
         title: l10n.tripHistory,
         onTap: onTripsTap,
+      ),
+      _DrawerItemData(
+        icon: const Icon(Icons.help_outline_rounded),
+        title: l10n.helpTitle,
+        onTap: onHelpTap,
       ),
       _DrawerItemData(
         icon: const Icon(Icons.public_rounded),
