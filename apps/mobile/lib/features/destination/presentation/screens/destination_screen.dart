@@ -1,3 +1,4 @@
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -163,14 +164,16 @@ class _DestinationScreenState extends State<DestinationScreen> {
   // ───────────────────────── الموقع الحالي ─────────────────────────
 
   Future<void> _loadCurrentLocation() async {
+    String? localizedLocationError;
+
     try {
       final serviceEnabled =
           await geo.Geolocator.isLocationServiceEnabled();
 
       if (!serviceEnabled) {
-        throw Exception(
-          AppLocalizations.of(context).locationServiceDisabled,
-        );
+        localizedLocationError =
+            AppLocalizations.of(context).locationServiceDisabled;
+        throw Exception(localizedLocationError);
       }
 
       var permission = await geo.Geolocator.checkPermission();
@@ -180,15 +183,15 @@ class _DestinationScreenState extends State<DestinationScreen> {
       }
 
       if (permission == geo.LocationPermission.denied) {
-        throw Exception(
-          AppLocalizations.of(context).locationPermissionDenied,
-        );
+        localizedLocationError =
+            AppLocalizations.of(context).locationPermissionDenied;
+        throw Exception(localizedLocationError);
       }
 
       if (permission == geo.LocationPermission.deniedForever) {
-        throw Exception(
-          AppLocalizations.of(context).locationPermissionPermanentlyDenied,
-        );
+        localizedLocationError =
+            AppLocalizations.of(context).locationPermissionPermanentlyDenied;
+        throw Exception(localizedLocationError);
       }
 
       final position = await geo.Geolocator.getCurrentPosition(
@@ -225,7 +228,8 @@ class _DestinationScreenState extends State<DestinationScreen> {
     } catch (error) {
       if (!mounted) return;
 
-      final message = error.toString().replaceFirst('Exception: ', '');
+      final message = localizedLocationError ??
+          AppLocalizations.of(context).currentLocationError;
 
       setState(() {
         _isLocating = false;
