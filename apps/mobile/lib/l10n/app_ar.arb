@@ -70,7 +70,6 @@
   "moveMapToSelectLocation": "حرّك الخريطة لتحديد الموقع المطلوب",
   "selectLocationPoint": "حدد نقطة الموقع",
   "confirmLocation": "تأكيد الموقع",
-
   "currentLocationError": "تعذّر تحديد موقعك. حاول مرة أخرى",
   "support": "الدعم",
   "featureComingSoon": "{feature}: سيتم تنفيذها في المرحلة التالية",
@@ -82,7 +81,6 @@
     }
   },
   "destinationPrompt": "إلى أين؟",
-
   "january": "يناير",
   "february": "فبراير",
   "march": "مارس",
@@ -97,11 +95,9 @@
   "december": "ديسمبر",
   "am": "ص",
   "pm": "م",
-
   "noNotifications": "لا توجد إشعارات حالياً",
   "notificationsEmptyDescription": "ستظهر هنا تحديثات رحلاتك ومعلومات حسابك وكل ما يهمك في مشوار.",
   "allCaughtUp": "كل شيء محدث",
-
   "defaultUserName": "اسم المستخدم",
   "name": "الاسم",
   "phoneNumber": "رقم الهاتف",
@@ -110,7 +106,6 @@
   "allTrips": "جميع الرحلات",
   "rating": "التقييم",
   "years": "سنوات",
-
   "all": "الكل",
   "completed": "مكتملة",
   "cancelled": "ملغاة",
@@ -145,7 +140,6 @@
   "noTripsYet": "لا توجد رحلات حتى الآن",
   "tripsFilterEmptyDescription": "ستظهر الرحلات هنا عند توفرها ضمن هذا التصنيف.",
   "tripsEmptyDescription": "عندما تقوم بأول رحلة مع مشوار، ستجد تفاصيلها هنا بسهولة.",
-
   "paymentServiceUnavailable": "خدمة الدفع الإلكتروني غير مفعّلة حالياً",
   "topUpHistory": "سجل الشحن",
   "topUpHistorySubtitle": "تابع عمليات شحن محفظتك",
@@ -159,5 +153,16 @@
   "noTopUps": "لا توجد عمليات شحن",
   "topUpsEmptyDescription": "ستظهر هنا تفاصيل عمليات الشحن\nبعد توفر خدمة المحفظة.",
   "topUpMethod": "طريقة الشحن",
-  "onlinePaymentOnlyInfo": "الدفع الإلكتروني فقط. ستتوفر عملية الشحن بعد ربط مزود الدفع الإلكتروني."
+  "onlinePaymentOnlyInfo": "الدفع الإلكتروني فقط. ستتوفر عملية الشحن بعد ربط مزود الدفع الإلكتروني.",
+  "contactUsHeadline": "نحن هنا لمساعدتك",
+  "contactUsDescription": "يسعد فريق مشوار بمساعدتك والإجابة عن استفساراتك.",
+  "contactChannelsTitle": "قنوات التواصل",
+  "contactChannelsDescription": "اختر وسيلة التواصل المناسبة لك.",
+  "contactWhatsAppTitle": "واتساب",
+  "contactWhatsAppDescription": "تواصل مباشرة مع فريق دعم مشوار عبر واتساب.",
+  "contactWhatsAppPending": "سيتم تفعيل هذه الخدمة قريباً.",
+  "contactChatTitle": "الدردشة داخل التطبيق",
+  "contactChatDescription": "تواصل مع فريق الدعم من داخل تطبيق مشوار.",
+  "contactChatComingSoon": "الدردشة الداخلية قيد التجهيز.",
+  "contactAvailabilityNote": "نعمل على توفير قنوات دعم موثوقة لتسهيل تواصلك معنا."
 }
