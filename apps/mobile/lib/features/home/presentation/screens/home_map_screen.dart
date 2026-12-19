@@ -5,6 +5,7 @@ import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 import 'package:mishwar/l10n/app_localizations.dart';
 
 import '../../../../core/config/app_config.dart';
+import '../../../contact/presentation/screens/contact_screen.dart';
 import '../../../destination/presentation/screens/destination_screen.dart';
 import '../../../notifications/presentation/screens/notifications_screen.dart';
 import '../../../profile/presentation/screens/profile_screen.dart';
@@ -182,6 +183,16 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
     );
   }
 
+  void _openContactScreen() {
+    _closeDrawer();
+
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const ContactScreen(),
+      ),
+    );
+  }
+
   void _openProfileScreen() {
     _closeDrawer();
 
@@ -252,7 +263,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
       onNotificationsTap: _openNotificationsScreen,
       onTripsTap: _openTripsHistoryScreen,
       onLanguageTap: _openLanguageSettingsScreen,
-      onContactTap: () => _handleDrawerFeature(l10n.contactUs),
+      onContactTap: _openContactScreen,
       onLogoutTap: () => _handleDrawerFeature(l10n.logout),
       onSwitchToDriverTap: () =>
           _handleDrawerFeature(l10n.switchToDriver),
