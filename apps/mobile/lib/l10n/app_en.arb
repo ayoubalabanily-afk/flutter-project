@@ -153,5 +153,16 @@
   "noTopUps": "No top-up transactions",
   "topUpsEmptyDescription": "Your top-up transaction details will appear here\nonce the wallet service becomes available.",
   "topUpMethod": "Top-up Method",
-  "onlinePaymentOnlyInfo": "Online payment only. Top-ups will become available once an online payment provider is integrated."
+  "onlinePaymentOnlyInfo": "Online payment only. Top-ups will become available once an online payment provider is integrated.",
+  "contactUsHeadline": "We're here to help",
+  "contactUsDescription": "The MISHWAR support team is ready to help with your questions and concerns.",
+  "contactChannelsTitle": "Contact Options",
+  "contactChannelsDescription": "Choose the contact method that works best for you.",
+  "contactWhatsAppTitle": "WhatsApp",
+  "contactWhatsAppDescription": "Get in touch with the MISHWAR support team directly on WhatsApp.",
+  "contactWhatsAppPending": "This service will be available soon.",
+  "contactChatTitle": "In-app Chat",
+  "contactChatDescription": "Contact our support team directly from the MISHWAR app.",
+  "contactChatComingSoon": "In-app chat is currently in development.",
+  "contactAvailabilityNote": "We're working to provide reliable support channels to make it easier to reach us."
 }
