@@ -7,6 +7,7 @@ import '../core/theme/app_theme.dart';
 import '../features/auth/presentation/screens/create_account_screen.dart';
 import '../features/auth/presentation/screens/login_screen.dart';
 import '../features/auth/presentation/screens/otp_verification_screen.dart';
+import '../features/home/presentation/screens/home_map_screen.dart';
 
 class MishwarApp extends StatefulWidget {
   const MishwarApp({super.key});
@@ -75,9 +76,20 @@ class _MishwarAppState extends State<MishwarApp> {
     _navigatorKey.currentState?.push(
       MaterialPageRoute<void>(
         builder: (context) {
-          return const CreateAccountScreen();
+          return CreateAccountScreen(
+            onCreateAccount: _completeDemoRegistration,
+          );
         },
       ),
+    );
+  }
+
+  void _completeDemoRegistration(String fullName) {
+    _navigatorKey.currentState?.pushAndRemoveUntil(
+      MaterialPageRoute<void>(
+        builder: (context) => const HomeMapScreen(),
+      ),
+      (route) => false,
     );
   }
 
