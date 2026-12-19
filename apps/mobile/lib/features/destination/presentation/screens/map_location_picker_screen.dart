@@ -69,7 +69,9 @@ class _MapLocationPickerScreenState
       final longitude = coordinates.lng.toDouble();
       final latitude = coordinates.lat.toDouble();
 
-      if (longitude < -180 ||
+      if (!longitude.isFinite ||
+          !latitude.isFinite ||
+          longitude < -180 ||
           longitude > 180 ||
           latitude < -90 ||
           latitude > 90) {
