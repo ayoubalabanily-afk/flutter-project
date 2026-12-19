@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
@@ -16,7 +17,12 @@ import '../../../wallet/presentation/screens/wallet_screen.dart';
 import '../widgets/mishwar_side_drawer.dart';
 
 class HomeMapScreen extends StatefulWidget {
-  const HomeMapScreen({super.key});
+  const HomeMapScreen({
+    super.key,
+    this.onLogout,
+  });
+
+  final VoidCallback? onLogout;
 
   @override
   State<HomeMapScreen> createState() => _HomeMapScreenState();
@@ -176,6 +182,39 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
     _showMessage(l10n.featureComingSoon(feature));
   }
 
+  Future<void> _confirmLogout() async {
+    final l10n = AppLocalizations.of(context);
+
+    _closeDrawer();
+
+    final shouldLogout = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text(l10n.logout),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop(false);
+              },
+              child: Text(l10n.cancel),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop(true);
+              },
+              child: Text(l10n.confirm),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (!mounted || shouldLogout != true) return;
+
+    widget.onLogout?.call();
+  }
+
   void _openDestinationScreen() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -286,7 +325,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
       onHelpTap: _openHelpScreen,
       onLanguageTap: _openLanguageSettingsScreen,
       onContactTap: _openContactScreen,
-      onLogoutTap: () => _handleDrawerFeature(l10n.logout),
+      onLogoutTap: _confirmLogout,
       onSwitchToDriverTap: () =>
           _handleDrawerFeature(l10n.switchToDriver),
     );
