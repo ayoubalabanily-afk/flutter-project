@@ -4,6 +4,7 @@ import 'package:mishwar/l10n/app_localizations.dart';
 
 import '../core/language/language_controller.dart';
 import '../core/theme/app_theme.dart';
+import '../features/auth/presentation/screens/create_account_screen.dart';
 import '../features/auth/presentation/screens/login_screen.dart';
 import '../features/auth/presentation/screens/otp_verification_screen.dart';
 
@@ -21,6 +22,8 @@ class _MishwarAppState extends State<MishwarApp> {
   final GlobalKey<NavigatorState> _navigatorKey =
       GlobalKey<NavigatorState>();
 
+  static const String _demoOtpCode = '123456';
+
   @override
   void initState() {
     super.initState();
@@ -37,10 +40,42 @@ class _MishwarAppState extends State<MishwarApp> {
         builder: (context) {
           return OtpVerificationScreen(
             phoneNumber: phoneNumber,
+            onVerify: _verifyDemoCode,
             onEditPhone: () {
               Navigator.of(context).pop();
             },
           );
+        },
+      ),
+    );
+  }
+
+  void _verifyDemoCode(String code) {
+    final BuildContext? navigatorContext =
+        _navigatorKey.currentContext;
+
+    if (navigatorContext == null) {
+      return;
+    }
+
+    if (code != _demoOtpCode) {
+      final AppLocalizations l10n =
+          AppLocalizations.of(navigatorContext);
+
+      ScaffoldMessenger.of(navigatorContext).showSnackBar(
+        SnackBar(
+          content: Text(l10n.authOtpInvalid),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+
+      return;
+    }
+
+    _navigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (context) {
+          return const CreateAccountScreen();
         },
       ),
     );
