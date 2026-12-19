@@ -87,7 +87,20 @@ class _MishwarAppState extends State<MishwarApp> {
   void _completeDemoRegistration(String fullName) {
     _navigatorKey.currentState?.pushAndRemoveUntil(
       MaterialPageRoute<void>(
-        builder: (context) => const HomeMapScreen(),
+        builder: (context) => HomeMapScreen(
+          onLogout: _logoutToLogin,
+        ),
+      ),
+      (route) => false,
+    );
+  }
+
+  void _logoutToLogin() {
+    _navigatorKey.currentState?.pushAndRemoveUntil(
+      MaterialPageRoute<void>(
+        builder: (context) => LoginScreen(
+          onContinue: _openOtpScreen,
+        ),
       ),
       (route) => false,
     );
