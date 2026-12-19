@@ -59,7 +59,7 @@ abstract final class MapboxGeocodingService {
 
     if (searchQuery.length > 256 ||
         searchQuery.contains(';')) {
-      throw ArgumentError('عبارة البحث غير صالحة');
+      throw ArgumentError('Invalid search query');
     }
 
     final accessToken = AppConfig.mapboxAccessToken.trim();
@@ -105,11 +105,13 @@ abstract final class MapboxGeocodingService {
     required double latitude,
     String languageCode = 'ar',
   }) async {
-    if (longitude < -180 ||
+    if (!longitude.isFinite ||
+        !latitude.isFinite ||
+        longitude < -180 ||
         longitude > 180 ||
         latitude < -90 ||
         latitude > 90) {
-      throw ArgumentError('إحداثيات الموقع غير صالحة');
+      throw ArgumentError('Invalid location coordinates');
     }
 
     final accessToken = AppConfig.mapboxAccessToken.trim();
