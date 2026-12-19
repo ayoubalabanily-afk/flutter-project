@@ -244,7 +244,6 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final isRtl = Directionality.of(context) == TextDirection.rtl;
 
     final sideDrawer = MishwarSideDrawer(
       onProfileTap: _openProfileScreen,
@@ -261,10 +260,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF5F6F7),
-
-      drawer: isRtl ? null : sideDrawer,
-      endDrawer: isRtl ? sideDrawer : null,
-
+      drawer: sideDrawer,
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -289,24 +285,20 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
               children: [
                 PositionedDirectional(
                   top: 16,
-                  end: 18,
+                  start: 18,
                   child: Builder(
                     builder: (context) => _FloatingButton(
                       icon: Icons.menu_rounded,
                       size: 56,
                       iconSize: 25,
                       onPressed: () {
-                        if (isRtl) {
-                          Scaffold.of(context).openEndDrawer();
-                        } else {
-                          Scaffold.of(context).openDrawer();
-                        }
+                        Scaffold.of(context).openDrawer();
                       },
                     ),
                   ),
                 ),
                 PositionedDirectional(
-                  start: 18,
+                  end: 18,
                   bottom: 148,
                   child: Column(
                     children: [
