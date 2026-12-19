@@ -153,5 +153,16 @@
   "noTopUps": "Aucun rechargement",
   "topUpsEmptyDescription": "Les détails de vos opérations de rechargement apparaîtront ici\nlorsque le service de portefeuille sera disponible.",
   "topUpMethod": "Mode de rechargement",
-  "onlinePaymentOnlyInfo": "Paiement en ligne uniquement. Les rechargements seront disponibles après l'intégration d'un prestataire de paiement en ligne."
+  "onlinePaymentOnlyInfo": "Paiement en ligne uniquement. Les rechargements seront disponibles après l'intégration d'un prestataire de paiement en ligne.",
+  "contactUsHeadline": "Nous sommes là pour vous aider",
+  "contactUsDescription": "L'équipe d'assistance MISHWAR est à votre écoute pour répondre à vos questions.",
+  "contactChannelsTitle": "Nos moyens de contact",
+  "contactChannelsDescription": "Choisissez le moyen de contact qui vous convient.",
+  "contactWhatsAppTitle": "WhatsApp",
+  "contactWhatsAppDescription": "Contactez directement l'équipe d'assistance MISHWAR sur WhatsApp.",
+  "contactWhatsAppPending": "Ce service sera bientôt disponible.",
+  "contactChatTitle": "Messagerie intégrée",
+  "contactChatDescription": "Échangez avec notre équipe d'assistance directement depuis l'application MISHWAR.",
+  "contactChatComingSoon": "La messagerie intégrée est en cours de préparation.",
+  "contactAvailabilityNote": "Nous préparons des moyens de contact fiables pour vous permettre de joindre facilement notre équipe."
 }
