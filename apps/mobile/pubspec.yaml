@@ -35,6 +35,9 @@ flutter:
   uses-material-design: true
   generate: true
 
+  assets:
+    - assets/images/mishwar_logo.png
+
   fonts:
     - family: IBMPlexSansArabic
       fonts:
