@@ -25,14 +25,29 @@ class _MishwarAppState extends State<MishwarApp> {
 
   static const String _demoOtpCode = '123456';
 
+  bool _showSplash = true;
+
   @override
   void initState() {
     super.initState();
     _loadLanguage();
+    _finishSplash();
   }
 
   Future<void> _loadLanguage() async {
     await _languageController.loadSavedLanguage();
+  }
+
+  Future<void> _finishSplash() async {
+    await Future<void>.delayed(const Duration(seconds: 2));
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _showSplash = false;
+    });
   }
 
   void _openOtpScreen(String phoneNumber) {
@@ -120,11 +135,33 @@ class _MishwarAppState extends State<MishwarApp> {
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates:
               AppLocalizations.localizationsDelegates,
-          home: LoginScreen(
-            onContinue: _openOtpScreen,
-          ),
+          home: _showSplash
+              ? const _MishwarSplashScreen()
+              : LoginScreen(
+                  onContinue: _openOtpScreen,
+                ),
         );
       },
+    );
+  }
+}
+
+class _MishwarSplashScreen extends StatelessWidget {
+  const _MishwarSplashScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      backgroundColor: Colors.white,
+      body: Center(
+        child: Image(
+          image: AssetImage('assets/images/mishwar_logo.png'),
+          width: 240,
+          height: 240,
+          fit: BoxFit.contain,
+          semanticLabel: 'شعار مشوار',
+        ),
+      ),
     );
   }
 }
