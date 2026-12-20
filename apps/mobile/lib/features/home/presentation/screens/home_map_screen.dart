@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
@@ -8,6 +7,7 @@ import 'package:mishwar/l10n/app_localizations.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../contact/presentation/screens/contact_screen.dart';
 import '../../../destination/presentation/screens/destination_screen.dart';
+import '../../../driver/presentation/screens/driver_home_screen.dart';
 import '../../../help/presentation/screens/help_screen.dart';
 import '../../../notifications/presentation/screens/notifications_screen.dart';
 import '../../../profile/presentation/screens/profile_screen.dart';
@@ -303,13 +303,18 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
     );
   }
 
-  void _closeDrawer() {
-    Navigator.of(context).pop();
+  void _openDriverHomeScreen() {
+    _closeDrawer();
+
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const DriverHomeScreen(),
+      ),
+    );
   }
 
-  void _handleDrawerFeature(String feature) {
-    _closeDrawer();
-    _showPendingFeature(feature);
+  void _closeDrawer() {
+    Navigator.of(context).pop();
   }
 
   @override
@@ -326,8 +331,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
       onLanguageTap: _openLanguageSettingsScreen,
       onContactTap: _openContactScreen,
       onLogoutTap: _confirmLogout,
-      onSwitchToDriverTap: () =>
-          _handleDrawerFeature(l10n.switchToDriver),
+      onSwitchToDriverTap: _openDriverHomeScreen,
     );
 
     return Scaffold(
