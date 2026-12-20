@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -17,6 +16,14 @@ enum _LocationField {
 }
 
 enum _SavedKind { home, work }
+
+enum _RideCategory {
+  economy,
+  luxury,
+  women,
+  motorcycle,
+  auction,
+}
 
 class _AdditionalDestination {
   final TextEditingController controller = TextEditingController();
@@ -721,7 +728,7 @@ class _DestinationScreenState extends State<DestinationScreen> {
                   ],
                 ),
               ),
-              _buildMapSelectionBar(),
+              _buildBottomActions(),
             ],
           ),
         ),
@@ -1167,6 +1174,243 @@ class _DestinationScreenState extends State<DestinationScreen> {
           onTap: () => _selectPlace(place),
         );
       },
+    );
+  }
+
+  // ───────────────────────── طلب الرحلة والفئات ─────────────────────────
+
+  String _rideCategoryLabel(_RideCategory category) {
+    final languageCode =
+        LanguageController.instance.locale.languageCode.toLowerCase();
+
+    if (languageCode == 'en') {
+      switch (category) {
+        case _RideCategory.economy:
+          return 'Economy';
+        case _RideCategory.luxury:
+          return 'Luxury';
+        case _RideCategory.women:
+          return 'Women';
+        case _RideCategory.motorcycle:
+          return 'Motorcycle';
+        case _RideCategory.auction:
+          return 'Auction';
+      }
+    }
+
+    if (languageCode == 'fr') {
+      switch (category) {
+        case _RideCategory.economy:
+          return 'Économique';
+        case _RideCategory.luxury:
+          return 'Luxe';
+        case _RideCategory.women:
+          return 'Femmes';
+        case _RideCategory.motorcycle:
+          return 'Moto';
+        case _RideCategory.auction:
+          return 'Enchères';
+      }
+    }
+
+    switch (category) {
+      case _RideCategory.economy:
+        return 'اقتصادية';
+      case _RideCategory.luxury:
+        return 'رفاهية';
+      case _RideCategory.women:
+        return 'نسائي';
+      case _RideCategory.motorcycle:
+        return 'دراجة نارية';
+      case _RideCategory.auction:
+        return 'مزاد';
+    }
+  }
+
+  void _openRideCategories() {
+    if (_destinationPoint == null) return;
+
+    FocusScope.of(context).unfocus();
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        return SafeArea(
+          top: false,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(26),
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFD9D9DE),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  LanguageController.instance.locale.languageCode == 'en'
+                      ? 'Choose ride type'
+                      : LanguageController.instance.locale.languageCode == 'fr'
+                          ? 'Choisir le type de trajet'
+                          : 'اختار نوع الرحلة',
+                  style: const TextStyle(
+                    color: _ink,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                for (final category in _RideCategory.values)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Material(
+                      color: const Color(0xFFF7F8F8),
+                      borderRadius: BorderRadius.circular(14),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 15,
+                            vertical: 14,
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: const BoxDecoration(
+                                  color: _primaryHalo,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  _rideCategoryIcon(category),
+                                  color: _primary,
+                                  size: 23,
+                                ),
+                              ),
+                              const SizedBox(width: 13),
+                              Expanded(
+                                child: Text(
+                                  _rideCategoryLabel(category),
+                                  style: const TextStyle(
+                                    color: _ink,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              const Icon(
+                                Icons.chevron_right_rounded,
+                                color: _muted,
+                                size: 23,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  IconData _rideCategoryIcon(_RideCategory category) {
+    switch (category) {
+      case _RideCategory.economy:
+        return Icons.directions_car_rounded;
+      case _RideCategory.luxury:
+        return Icons.directions_car_filled_rounded;
+      case _RideCategory.women:
+        return Icons.woman_rounded;
+      case _RideCategory.motorcycle:
+        return Icons.two_wheeler_rounded;
+      case _RideCategory.auction:
+        return Icons.gavel_rounded;
+    }
+  }
+
+  Widget _buildBottomActions() {
+    final hasDestination = _destinationPoint != null;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _buildMapSelectionBar(),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: 250,
+          height: 54,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: hasDestination
+                    ? const [
+                        Color(0xFF55B9AD),
+                        Color(0xFF319F93),
+                      ]
+                    : const [
+                        Color(0xFFB9D8D4),
+                        Color(0xFFA9CFC9),
+                      ],
+              ),
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: hasDestination
+                  ? const [
+                      BoxShadow(
+                        color: Color(0x2655B9AD),
+                        blurRadius: 12,
+                        offset: Offset(0, 5),
+                      ),
+                    ]
+                  : const [],
+            ),
+            child: ElevatedButton(
+              onPressed: hasDestination ? _openRideCategories : null,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.transparent,
+                disabledBackgroundColor: Colors.transparent,
+                shadowColor: Colors.transparent,
+                foregroundColor: Colors.white,
+                disabledForegroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              child: Text(
+                LanguageController.instance.locale.languageCode == 'en'
+                    ? 'Request a ride'
+                    : LanguageController.instance.locale.languageCode == 'fr'
+                        ? 'Demander un trajet'
+                        : 'طلب الرحلة',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
     );
   }
 
