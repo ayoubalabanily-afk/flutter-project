@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
@@ -34,11 +36,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   MapboxMap? _mapboxMap;
 
   bool _isLocating = false;
-
-  // الاتصال غير مفعّل حتى يتم ربط نظام استقبال الرحلات.
   bool _isOnline = false;
 
-  // السيارة هي القسم المعروض حالياً.
   static const int _selectedNavIndex = 0;
 
   @override
@@ -288,7 +287,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               ),
             ),
             child: CustomPaint(
-              size: const Size(22, 22),
+              size: const ui.Size(22, 22),
               painter: _SteeringWheelPainter(
                 color: _isOnline ? _turquoise : _navy,
               ),
@@ -667,7 +666,7 @@ class _SteeringWheelPainter extends CustomPainter {
   final Color color;
 
   @override
-  void paint(Canvas canvas, Size size) {
+  void paint(ui.Canvas canvas, ui.Size size) {
     final center = size.center(Offset.zero);
     final radius = size.width / 2;
     final stroke = size.width * 0.11;
