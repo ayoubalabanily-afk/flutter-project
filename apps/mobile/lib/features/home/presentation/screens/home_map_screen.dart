@@ -32,6 +32,9 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
   static const double _tripoliLatitude = 32.8872;
   static const double _tripoliLongitude = 13.1913;
 
+  final GlobalKey<ScaffoldState> _scaffoldKey =
+      GlobalKey<ScaffoldState>();
+
   MapboxMap? _mapboxMap;
   bool _isLocating = false;
 
@@ -314,7 +317,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
   }
 
   void _closeDrawer() {
-    Navigator.of(context).pop();
+    _scaffoldKey.currentState?.closeDrawer();
   }
 
   @override
@@ -335,6 +338,7 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
     );
 
     return Scaffold(
+      key: _scaffoldKey,
       backgroundColor: const Color(0xFFF5F6F7),
       drawer: sideDrawer,
       body: Stack(
