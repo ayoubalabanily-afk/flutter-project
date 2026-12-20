@@ -91,6 +91,9 @@ class _DestinationScreenState extends State<DestinationScreen> {
   LocationPoint? _homePoint;
   LocationPoint? _workPoint;
 
+  // الفئة المختارة تُحفظ داخل الشاشة.
+  _RideCategory? _selectedRideCategory;
+
   List<MapboxPlace> _searchResults = [];
 
   bool _isLocating = true;
@@ -1227,110 +1230,282 @@ class _DestinationScreenState extends State<DestinationScreen> {
     }
   }
 
-  void _openRideCategories() {
+  Future<void> _openRideCategories() async {
     if (_destinationPoint == null) return;
 
     FocusScope.of(context).unfocus();
 
-    showModalBottomSheet<void>(
+    final language = LanguageController.instance.locale.languageCode;
+    final english = language == 'en';
+    final french = language == 'fr';
+
+    final result = await showModalBottomSheet<_RideCategory>(
       context: context,
-      backgroundColor: Colors.transparent,
       isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.30),
       builder: (sheetContext) {
-        return SafeArea(
-          top: false,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(
-                top: Radius.circular(26),
+        var selected = _selectedRideCategory ?? _RideCategory.economy;
+
+        return StatefulBuilder(
+          builder: (context, setSheetState) => FractionallySizedBox(
+            heightFactor: 0.67,
+            child: Container(
+              decoration: const BoxDecoration(
+                color: Color(0xFFFFFEFC),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
               ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 42,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFD9D9DE),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  LanguageController.instance.locale.languageCode == 'en'
-                      ? 'Choose ride type'
-                      : LanguageController.instance.locale.languageCode == 'fr'
-                          ? 'Choisir le type de trajet'
-                          : 'اختار نوع الرحلة',
-                  style: const TextStyle(
-                    color: _ink,
-                    fontSize: 19,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                for (final category in _RideCategory.values)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Material(
-                      color: const Color(0xFFF7F8F8),
-                      borderRadius: BorderRadius.circular(14),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: () {
-                          Navigator.of(sheetContext).pop();
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 15,
-                            vertical: 14,
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 42,
-                                height: 42,
-                                decoration: const BoxDecoration(
-                                  color: _primaryHalo,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Icon(
-                                  _rideCategoryIcon(category),
-                                  color: _primary,
-                                  size: 23,
-                                ),
-                              ),
-                              const SizedBox(width: 13),
-                              Expanded(
-                                child: Text(
-                                  _rideCategoryLabel(category),
-                                  style: const TextStyle(
-                                    color: _ink,
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              const Icon(
-                                Icons.chevron_right_rounded,
-                                color: _muted,
-                                size: 23,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+              child: Column(
+                children: [
+                  const SizedBox(height: 11),
+                  Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFD8D9D9),
+                      borderRadius: BorderRadius.circular(20),
                     ),
                   ),
-              ],
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          english
+                              ? 'Choose your ride'
+                              : french
+                                  ? 'Choisissez votre trajet'
+                                  : 'اختار نوع الرحلة',
+                          style: const TextStyle(
+                            color: _ink,
+                            fontSize: 21,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          english
+                              ? 'Select the ride that suits you'
+                              : french
+                                  ? 'Sélectionnez le trajet qui vous convient'
+                                  : 'اختار الفئة المناسبة لمشوارك',
+                          style: const TextStyle(
+                            color: _muted,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(18, 2, 18, 12),
+                      itemCount: _RideCategory.values.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 9),
+                      itemBuilder: (context, index) {
+                        final category = _RideCategory.values[index];
+                        final active = selected == category;
+
+                        final subtitle = english
+                            ? [
+                                'A practical option for everyday trips',
+                                'A more comfortable ride experience',
+                                'A ride option designed for women',
+                                'A quick option for individual trips',
+                                'Offer your price for the trip',
+                              ][index]
+                            : french
+                                ? [
+                                    'Un choix pratique pour vos trajets quotidiens',
+                                    'Une expérience de trajet plus confortable',
+                                    'Une option pensée pour les femmes',
+                                    'Une option rapide pour les trajets individuels',
+                                    'Proposez votre prix pour le trajet',
+                                  ][index]
+                                : [
+                                    'خيار عملي للمشاوير اليومية',
+                                    'تجربة تنقل براحة أكبر',
+                                    'خيار مخصص لمشاوير النساء',
+                                    'خيار سريع للمشاوير الفردية',
+                                    'قدّم السعر المناسب لمشوارك',
+                                  ][index];
+
+                        return Material(
+                          color: active
+                              ? const Color(0xFFE8F5F2)
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(17),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(17),
+                            onTap: () =>
+                                setSheetState(() => selected = category),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(17),
+                                border: Border.all(
+                                  color: active
+                                      ? _primary
+                                      : const Color(0xFFE9E9E7),
+                                  width: active ? 1.5 : 1,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 46,
+                                    height: 46,
+                                    decoration: BoxDecoration(
+                                      color: active
+                                          ? Colors.white
+                                          : const Color(0xFFF4F6F5),
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    child: Icon(
+                                      _rideCategoryIcon(category),
+                                      color: _primary,
+                                      size: 25,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 13),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          _rideCategoryLabel(category),
+                                          style: const TextStyle(
+                                            color: _ink,
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          subtitle,
+                                          style: const TextStyle(
+                                            color: _muted,
+                                            fontSize: 11.5,
+                                            height: 1.3,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Icon(
+                                    active
+                                        ? Icons.check_circle_rounded
+                                        : Icons.circle_outlined,
+                                    color: active
+                                        ? _primary
+                                        : const Color(0xFFCACCCB),
+                                    size: 22,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(18, 11, 18, 15),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      border: Border(
+                        top: BorderSide(color: Color(0xFFF0F0EE)),
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.payments_outlined,
+                              color: _primary,
+                              size: 22,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                english
+                                    ? 'Payment method'
+                                    : french
+                                        ? 'Mode de paiement'
+                                        : 'طريقة الدفع',
+                                style: const TextStyle(
+                                  color: _ink,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              english
+                                  ? 'Cash'
+                                  : french
+                                      ? 'Espèces'
+                                      : 'نقداً',
+                              style: const TextStyle(
+                                color: _primary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 52,
+                          child: ElevatedButton(
+                            onPressed: () =>
+                                Navigator.of(sheetContext).pop(selected),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _primary,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(15),
+                              ),
+                            ),
+                            child: Text(
+                              english
+                                  ? 'Confirm selection'
+                                  : french
+                                      ? 'Confirmer le choix'
+                                      : 'تأكيد الاختيار',
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         );
       },
     );
+
+    // حفظ الاختيار بعد إغلاق النافذة بالتأكيد.
+    if (!mounted || result == null) return;
+
+    setState(() {
+      _selectedRideCategory = result;
+    });
   }
 
   IconData _rideCategoryIcon(_RideCategory category) {
