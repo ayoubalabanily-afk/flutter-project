@@ -35,8 +35,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
   bool _isLocating = false;
 
-  // لا يتم تفعيل الاتصال فعلياً قبل ربط نظام استقبال الرحلات.
-  static const bool _isOnline = false;
+  // الاتصال غير مفعّل حتى يتم ربط نظام استقبال الرحلات.
+  bool _isOnline = false;
 
   // السيارة هي القسم المعروض حالياً.
   static const int _selectedNavIndex = 0;
@@ -44,7 +44,12 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   @override
   void initState() {
     super.initState();
-    MapboxOptions.setAccessToken(AppConfig.mapboxAccessToken);
+
+    if (AppConfig.isMapboxConfigured) {
+      MapboxOptions.setAccessToken(
+        AppConfig.mapboxAccessToken,
+      );
+    }
   }
 
   String _text(
@@ -83,7 +88,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         ),
       );
     } catch (_) {
-      // يتطلب عرض الموقع صلاحيات الموقع من النظام.
+      // عرض الموقع يعتمد على صلاحيات الموقع من النظام.
     }
   }
 
@@ -327,6 +332,26 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   // الخريطة
 
   Widget _buildMap() {
+    if (!AppConfig.isMapboxConfigured) {
+      return Container(
+        color: const Color(0xFFEAEFF0),
+        alignment: Alignment.center,
+        child: Text(
+          _text(
+            context,
+            ar: 'الخريطة غير متاحة حالياً',
+            en: 'Map is currently unavailable',
+            fr: 'La carte est actuellement indisponible',
+          ),
+          style: const TextStyle(
+            color: _navy,
+            fontSize: 15,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      );
+    }
+
     return MapWidget(
       key: const ValueKey('mishwar-driver-map'),
       styleUri: MapboxStyles.MAPBOX_STREETS,
@@ -431,7 +456,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           ),
           const SizedBox(height: 14),
           _buildOfferCard(
-            context,
             leading: const Icon(
               Icons.trending_up_rounded,
               color: _turquoise,
@@ -452,7 +476,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           ),
           const SizedBox(height: 10),
           _buildOfferCard(
-            context,
             leading: const _CoinIcon(
               color: _turquoise,
             ),
@@ -474,8 +497,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     );
   }
 
-  Widget _buildOfferCard(
-    BuildContext context, {
+  Widget _buildOfferCard({
     required Widget leading,
     required String title,
     required String subtitle,
@@ -559,8 +581,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     return Container(
       height: 64,
       width: double.infinity,
-      color: Colors.white,
       decoration: const BoxDecoration(
+        color: Colors.white,
         border: Border(
           top: BorderSide(
             color: AppColors.border,
