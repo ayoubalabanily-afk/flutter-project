@@ -33,6 +33,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   static const Color _surface = Color(0xFFF9FAFA);
   static const Color _locationBlue = Color(0xFF2864E8);
 
+  // تفعيل البطاقتين لاحقاً بعد ربط لوحة الإدارة.
+  static const bool _showDriverOffers = false;
+
   MapboxMap? _mapboxMap;
 
   bool _isLocating = false;
@@ -453,44 +456,48 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             margin: const EdgeInsets.symmetric(horizontal: 6),
             color: AppColors.border,
           ),
-          const SizedBox(height: 14),
-          _buildOfferCard(
-            leading: const Icon(
-              Icons.trending_up_rounded,
-              color: _turquoise,
-              size: 30,
+
+          // البطاقات محفوظة ومخفية مؤقتاً حتى ربط لوحة الإدارة.
+          if (_showDriverOffers) ...[
+            const SizedBox(height: 14),
+            _buildOfferCard(
+              leading: const Icon(
+                Icons.trending_up_rounded,
+                color: _turquoise,
+                size: 30,
+              ),
+              title: _text(
+                context,
+                ar: 'تفعيل الأولوية',
+                en: 'Activate priority',
+                fr: 'Activer la priorité',
+              ),
+              subtitle: _text(
+                context,
+                ar: 'لا توجد عروض متاحة حالياً',
+                en: 'No offers are currently available',
+                fr: 'Aucune offre disponible actuellement',
+              ),
             ),
-            title: _text(
-              context,
-              ar: 'تفعيل الأولوية',
-              en: 'Activate priority',
-              fr: 'Activer la priorité',
+            const SizedBox(height: 10),
+            _buildOfferCard(
+              leading: const _CoinIcon(
+                color: _turquoise,
+              ),
+              title: _text(
+                context,
+                ar: 'عروض العمولة',
+                en: 'Commission offers',
+                fr: 'Offres de commission',
+              ),
+              subtitle: _text(
+                context,
+                ar: 'ستظهر العروض عند توفرها',
+                en: 'Offers will appear when available',
+                fr: 'Les offres apparaîtront lorsqu’elles seront disponibles',
+              ),
             ),
-            subtitle: _text(
-              context,
-              ar: 'لا توجد عروض متاحة حالياً',
-              en: 'No offers are currently available',
-              fr: 'Aucune offre disponible actuellement',
-            ),
-          ),
-          const SizedBox(height: 10),
-          _buildOfferCard(
-            leading: const _CoinIcon(
-              color: _turquoise,
-            ),
-            title: _text(
-              context,
-              ar: 'عروض العمولة',
-              en: 'Commission offers',
-              fr: 'Offres de commission',
-            ),
-            subtitle: _text(
-              context,
-              ar: 'ستظهر العروض عند توفرها',
-              en: 'Offers will appear when available',
-              fr: 'Les offres apparaîtront lorsqu’elles seront disponibles',
-            ),
-          ),
+          ],
         ],
       ),
     );
