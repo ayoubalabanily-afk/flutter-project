@@ -5,6 +5,7 @@ import {
   useEffect,
   useState,
 } from "react";
+import { useRouter } from "next/navigation";
 
 interface AdminUser {
   id: string;
@@ -18,11 +19,11 @@ interface ApiError {
 }
 
 export default function LoginPage() {
+  const router = useRouter();
+
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
-  const [step, setStep] = useState<"phone" | "otp" | "success">(
-    "phone",
-  );
+  const [step, setStep] = useState<"phone" | "otp" | "success">("phone");
   const [user, setUser] = useState<AdminUser | null>(null);
   const [loading, setLoading] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
@@ -33,16 +34,13 @@ export default function LoginPage() {
 
     async function restoreSession() {
       try {
-        const response = await fetch(
-          "/api/auth/admin/session",
-          {
-            method: "GET",
-            credentials: "same-origin",
-            cache: "no-store",
-          },
-        );
+        const response = await fetch("/api/auth/admin/session", {
+          method: "GET",
+          credentials: "same-origin",
+          cache: "no-store",
+        });
 
-        const data = (await response.json().catch(() => null)) as
+        const data = await response.json().catch(() => null) as
           | {
               success?: boolean;
               user?: AdminUser;
@@ -50,26 +48,19 @@ export default function LoginPage() {
             }
           | null;
 
-        if (!active) {
-          return;
-        }
+        if (!active) return;
 
         if (
           response.ok &&
           data?.success &&
           data.user?.role === "ADMIN"
         ) {
-          setUser(data.user);
-          setStep("success");
-          setError("");
+          router.replace("/dashboard");
           return;
         }
 
         if (response.status !== 401 && response.status !== 403) {
-          setError(
-            data?.message ??
-              "تعذر التحقق من جلسة الإدارة",
-          );
+          setError(data?.message ?? "تعذر التحقق من جلسة الإدارة");
         }
       } catch {
         if (active) {
@@ -82,12 +73,12 @@ export default function LoginPage() {
       }
     }
 
-    restoreSession();
+    void restoreSession();
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [router]);
 
   async function requestOtp(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -103,36 +94,25 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      const response = await fetch(
-        "/api/auth/admin/otp/request",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            phone: normalizedPhone,
-          }),
+      const response = await fetch("/api/auth/admin/otp/request", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
         },
-      );
+        body: JSON.stringify({ phone: normalizedPhone }),
+      });
 
-      const data = (await response.json().catch(() => null)) as
-        | ApiError
-        | null;
+      const data = await response.json().catch(() => null) as ApiError | null;
 
       if (!response.ok) {
-        throw new Error(
-          data?.message ?? "تعذر إرسال رمز التحقق",
-        );
+        throw new Error(data?.message ?? "تعذر إرسال رمز التحقق");
       }
 
       setPhone(normalizedPhone);
       setStep("otp");
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "حدث خطأ أثناء إرسال الرمز",
+        err instanceof Error ? err.message : "حدث خطأ أثناء إرسال الرمز",
       );
     } finally {
       setLoading(false);
@@ -151,21 +131,15 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      const response = await fetch(
-        "/api/auth/admin/otp/verify",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            phone,
-            code,
-          }),
+      const response = await fetch("/api/auth/admin/otp/verify", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
         },
-      );
+        body: JSON.stringify({ phone, code }),
+      });
 
-      const data = (await response.json().catch(() => null)) as
+      const data = await response.json().catch(() => null) as
         | {
             message?: string;
             success?: boolean;
@@ -174,9 +148,7 @@ export default function LoginPage() {
         | null;
 
       if (!response.ok) {
-        throw new Error(
-          data?.message ?? "رمز التحقق غير صحيح",
-        );
+        throw new Error(data?.message ?? "رمز التحقق غير صحيح");
       }
 
       if (!data?.success || data.user?.role !== "ADMIN") {
@@ -186,11 +158,11 @@ export default function LoginPage() {
       setUser(data.user);
       setStep("success");
       setCode("");
+
+      router.replace("/dashboard");
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "حدث خطأ أثناء التحقق",
+        err instanceof Error ? err.message : "حدث خطأ أثناء التحقق",
       );
     } finally {
       setLoading(false);
@@ -202,12 +174,9 @@ export default function LoginPage() {
     setError("");
 
     try {
-      const response = await fetch(
-        "/api/auth/admin/logout",
-        {
-          method: "POST",
-        },
-      );
+      const response = await fetch("/api/auth/admin/logout", {
+        method: "POST",
+      });
 
       if (!response.ok) {
         throw new Error("تعذر تسجيل الخروج");
@@ -219,9 +188,7 @@ export default function LoginPage() {
       setStep("phone");
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "تعذر تسجيل الخروج",
+        err instanceof Error ? err.message : "تعذر تسجيل الخروج",
       );
     } finally {
       setLoading(false);
@@ -233,7 +200,6 @@ export default function LoginPage() {
       <section className="login-card">
         <div className="brand">
           <div className="brand-mark">م</div>
-
           <div>
             <h1>MISHWAR</h1>
             <p>منصة مشوار لإدارة النقل الذكي</p>
@@ -255,17 +221,14 @@ export default function LoginPage() {
             {checkingSession &&
               "يرجى الانتظار، نتحقق من صلاحية حساب الإدارة."}
 
-            {!checkingSession &&
-              step === "phone" &&
+            {!checkingSession && step === "phone" &&
               "أدخل رقم هاتف حساب الإدارة للمتابعة."}
 
-            {!checkingSession &&
-              step === "otp" &&
+            {!checkingSession && step === "otp" &&
               `أدخل رمز التحقق المرسل إلى ${phone}.`}
 
-            {!checkingSession &&
-              step === "success" &&
-              "تم التحقق من حساب الإدارة بنجاح."}
+            {!checkingSession && step === "success" &&
+              "تم التحقق من حساب الإدارة. جارٍ فتح لوحة التحكم."}
           </p>
         </div>
 
@@ -273,7 +236,6 @@ export default function LoginPage() {
           <form className="login-form" onSubmit={requestOtp}>
             <div className="form-group">
               <label htmlFor="phone">رقم الهاتف</label>
-
               <input
                 id="phone"
                 name="phone"
@@ -283,22 +245,14 @@ export default function LoginPage() {
                 placeholder="+2189XXXXXXXX"
                 autoComplete="tel"
                 value={phone}
-                onChange={(event) =>
-                  setPhone(event.target.value)
-                }
+                onChange={(event) => setPhone(event.target.value)}
                 required
                 disabled={loading}
               />
             </div>
 
-            <button
-              className="login-button"
-              type="submit"
-              disabled={loading}
-            >
-              {loading
-                ? "جارٍ إرسال الرمز..."
-                : "إرسال رمز التحقق"}
+            <button className="login-button" type="submit" disabled={loading}>
+              {loading ? "جارٍ إرسال الرمز..." : "إرسال رمز التحقق"}
             </button>
           </form>
         )}
@@ -307,7 +261,6 @@ export default function LoginPage() {
           <form className="login-form" onSubmit={verifyOtp}>
             <div className="form-group">
               <label htmlFor="code">رمز التحقق</label>
-
               <input
                 id="code"
                 name="code"
@@ -319,25 +272,15 @@ export default function LoginPage() {
                 autoComplete="one-time-code"
                 value={code}
                 onChange={(event) =>
-                  setCode(
-                    event.target.value
-                      .replace(/\D/g, "")
-                      .slice(0, 6),
-                  )
+                  setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
                 }
                 required
                 disabled={loading}
               />
             </div>
 
-            <button
-              className="login-button"
-              type="submit"
-              disabled={loading}
-            >
-              {loading
-                ? "جارٍ التحقق..."
-                : "تأكيد الدخول"}
+            <button className="login-button" type="submit" disabled={loading}>
+              {loading ? "جارٍ التحقق..." : "تأكيد الدخول"}
             </button>
 
             <button
@@ -357,36 +300,21 @@ export default function LoginPage() {
 
         {!checkingSession && step === "success" && user && (
           <div className="login-form">
-            <div className="form-group">
-              <label>الحساب الإداري</label>
-
-              <input
-                value={user.fullName || user.phone}
-                readOnly
-                dir="auto"
-              />
-            </div>
-
-            <div className="form-group">
-              <label>الصلاحية</label>
-
-              <input value="مدير النظام" readOnly />
-            </div>
-
-            <p>
-              جلسة الإدارة جاهزة. واجهة لوحة التحكم لم تُربط
-              بعد، ولن نعرض بيانات تشغيل غير متصلة بالخادم.
-            </p>
-
+            <p>جارٍ تحويلك إلى لوحة الإدارة...</p>
+            <button
+              className="login-button"
+              type="button"
+              onClick={() => router.replace("/dashboard")}
+            >
+              فتح لوحة الإدارة
+            </button>
             <button
               className="login-button"
               type="button"
               onClick={logout}
               disabled={loading}
             >
-              {loading
-                ? "جارٍ تسجيل الخروج..."
-                : "تسجيل الخروج"}
+              {loading ? "جارٍ تسجيل الخروج..." : "تسجيل الخروج"}
             </button>
           </div>
         )}
@@ -414,20 +342,16 @@ export default function LoginPage() {
       <aside className="login-decoration">
         <div className="decoration-content">
           <span>إدارة مركزية</span>
-
           <h2>
             كل عمليات مشوار
             <br />
             في مكان واحد.
           </h2>
-
           <p>
             منصة موحدة لمتابعة الرحلات والسائقين والركاب
             وإدارة عمليات التشغيل.
           </p>
-
           <div className="decoration-line" />
-
           <span className="decoration-caption">
             MISHWAR ADMINISTRATION PLATFORM
           </span>
