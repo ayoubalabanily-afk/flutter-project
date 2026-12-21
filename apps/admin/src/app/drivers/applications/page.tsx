@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -102,18 +103,14 @@ export default function DriverApplicationsPage() {
   const [selected, setSelected] = useState<DriverApplication | null>(null);
 
   const loadApplications = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
     try {
-      const response = await fetch(
-        "/api/admin/driver-applications",
-        {
-          method: "GET",
-          credentials: "same-origin",
-          cache: "no-store",
-        },
-      );
+      const response = await fetch("/api/admin/driver-applications", {
+        method: "GET",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+
+      setError("");
 
       const data: unknown = await response.json().catch(() => null);
 
@@ -148,12 +145,15 @@ export default function DriverApplicationsPage() {
     void loadApplications();
   }, [loadApplications]);
 
-  const counts = useMemo(() => ({
-    total: applications.length,
-    pending: applications.filter((item) => item.status === "PENDING").length,
-    approved: applications.filter((item) => item.status === "APPROVED").length,
-    rejected: applications.filter((item) => item.status === "REJECTED").length,
-  }), [applications]);
+  const counts = useMemo(
+    () => ({
+      total: applications.length,
+      pending: applications.filter((item) => item.status === "PENDING").length,
+      approved: applications.filter((item) => item.status === "APPROVED").length,
+      rejected: applications.filter((item) => item.status === "REJECTED").length,
+    }),
+    [applications],
+  );
 
   const filteredApplications = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
@@ -197,6 +197,11 @@ export default function DriverApplicationsPage() {
     color: "#263746",
     fontWeight: 700,
     cursor: "pointer",
+  };
+
+  const refreshApplications = () => {
+    setLoading(true);
+    void loadApplications();
   };
 
   return (
@@ -245,7 +250,7 @@ export default function DriverApplicationsPage() {
 
           <button
             type="button"
-            onClick={() => void loadApplications()}
+            onClick={refreshApplications}
             disabled={loading}
             style={{
               ...buttonStyle,
@@ -386,7 +391,7 @@ export default function DriverApplicationsPage() {
               <div>{error}</div>
               <button
                 type="button"
-                onClick={() => void loadApplications()}
+                onClick={refreshApplications}
                 style={{ ...buttonStyle, marginTop: 12 }}
               >
                 إعادة المحاولة
