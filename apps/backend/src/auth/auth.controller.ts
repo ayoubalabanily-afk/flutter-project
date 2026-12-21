@@ -35,7 +35,29 @@ export class AuthController {
   @HttpCode(200)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   verifyOtp(@Body() dto: VerifyOtpDto) {
-    return this.auth.verifyOtp(dto.phone, dto.code, dto.deviceInfo);
+    return this.auth.verifyOtp(
+      dto.phone,
+      dto.code,
+      dto.deviceInfo,
+    );
+  }
+
+  @Post('admin/otp/request')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  requestAdminOtp(@Body() dto: RequestOtpDto) {
+    return this.auth.requestAdminOtp(dto.phone);
+  }
+
+  @Post('admin/otp/verify')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  verifyAdminOtp(@Body() dto: VerifyOtpDto) {
+    return this.auth.verifyAdminOtp(
+      dto.phone,
+      dto.code,
+      dto.deviceInfo,
+    );
   }
 
   @Post('refresh')
@@ -63,10 +85,15 @@ export class AuthController {
         avatarUrl: true,
         language: true,
         driverProfile: {
-          select: { status: true, isOnline: true, ratingAvg: true },
+          select: {
+            status: true,
+            isOnline: true,
+            ratingAvg: true,
+          },
         },
       },
     });
+
     return user;
   }
 }
