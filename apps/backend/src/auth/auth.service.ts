@@ -18,6 +18,28 @@ export class AuthService {
     return this.otp.request(phone);
   }
 
+  async requestAdminOtp(phone: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { phone },
+      select: {
+        role: true,
+        status: true,
+      },
+    });
+
+    if (
+      !user ||
+      user.role !== 'ADMIN' ||
+      user.status !== 'ACTIVE'
+    ) {
+      throw new ForbiddenException(
+        'الحساب غير مخول للدخول إلى لوحة الإدارة',
+      );
+    }
+
+    return this.otp.request(phone);
+  }
+
   async verifyOtp(
     phone: string,
     code: string,
@@ -74,7 +96,7 @@ export class AuthService {
       user.status !== 'ACTIVE'
     ) {
       throw new ForbiddenException(
-        'بيانات الدخول غير صحيحة أو الحساب غير مخول للإدارة',
+        'الحساب غير مخول للدخول إلى لوحة الإدارة',
       );
     }
 
