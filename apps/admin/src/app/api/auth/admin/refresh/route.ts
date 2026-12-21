@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isSameOriginRequest } from "../../../../../lib/csrf";
 
 const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_BASE_URL ??
@@ -11,6 +12,13 @@ interface RefreshResponse {
 }
 
 export async function POST(request: NextRequest) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json(
+      { message: "طلب غير مصرح به" },
+      { status: 403 },
+    );
+  }
+
   const refreshToken = request.cookies.get(
     "mishwar_admin_refresh",
   )?.value;
@@ -83,7 +91,9 @@ export async function POST(request: NextRequest) {
 
     if (
       typeof tokens.accessToken !== "string" ||
-      typeof tokens.refreshToken !== "string"
+      typeof tokens.refreshToken !== "string" ||
+      !tokens.accessToken ||
+      !tokens.refreshToken
     ) {
       return NextResponse.json(
         { message: "بيانات تجديد الجلسة غير صالحة" },
