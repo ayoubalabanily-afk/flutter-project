@@ -1,6 +1,6 @@
 
 import { NextRequest, NextResponse } from "next/server";
-import { isSameOriginRequest } from "../../../../../../../lib/csrf";
+import { isSameOriginRequest } from "../../../../../../lib/csrf";
 
 const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_BASE_URL ??
