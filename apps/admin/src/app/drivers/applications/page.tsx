@@ -66,6 +66,39 @@ function formatDate(value: string) {
   }).format(date);
 }
 
+async function fetchDriverApplications(): Promise<DriverApplication[]> {
+  const response = await fetch("/api/admin/driver-applications", {
+    method: "GET",
+    credentials: "same-origin",
+    cache: "no-store",
+  });
+
+  const data: unknown = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const message =
+      typeof data === "object" &&
+      data !== null &&
+      "message" in data
+        ? String(data.message)
+        : "تعذر تحميل طلبات السائقين";
+
+    throw new Error(message);
+  }
+
+  if (!Array.isArray(data)) {
+    throw new Error("استجابة طلبات السائقين غير صحيحة");
+  }
+
+  return data as DriverApplication[];
+}
+
+function getErrorMessage(error: unknown) {
+  return error instanceof Error
+    ? error.message
+    : "حدث خطأ أثناء تحميل البيانات";
+}
+
 function StatusBadge({ status }: { status: string }) {
   const colors: Record<string, { background: string; color: string }> = {
     PENDING: { background: "#fff4d8", color: "#946200" },
@@ -102,48 +135,48 @@ export default function DriverApplicationsPage() {
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<DriverApplication | null>(null);
 
+  useEffect(() => {
+    let active = true;
+
+    async function loadInitialApplications() {
+      try {
+        const data = await fetchDriverApplications();
+
+        if (active) {
+          setApplications(data);
+          setError("");
+        }
+      } catch (err) {
+        if (active) {
+          setError(getErrorMessage(err));
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadInitialApplications();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const loadApplications = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
     try {
-      const response = await fetch("/api/admin/driver-applications", {
-        method: "GET",
-        credentials: "same-origin",
-        cache: "no-store",
-      });
-
-      setError("");
-
-      const data: unknown = await response.json().catch(() => null);
-
-      if (!response.ok) {
-        const message =
-          typeof data === "object" &&
-          data !== null &&
-          "message" in data
-            ? String(data.message)
-            : "تعذر تحميل طلبات السائقين";
-
-        throw new Error(message);
-      }
-
-      if (!Array.isArray(data)) {
-        throw new Error("استجابة طلبات السائقين غير صحيحة");
-      }
-
-      setApplications(data as DriverApplication[]);
+      const data = await fetchDriverApplications();
+      setApplications(data);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "حدث خطأ أثناء تحميل البيانات",
-      );
+      setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    void loadApplications();
-  }, [loadApplications]);
 
   const counts = useMemo(
     () => ({
@@ -199,11 +232,6 @@ export default function DriverApplicationsPage() {
     cursor: "pointer",
   };
 
-  const refreshApplications = () => {
-    setLoading(true);
-    void loadApplications();
-  };
-
   return (
     <main
       dir="rtl"
@@ -250,7 +278,7 @@ export default function DriverApplicationsPage() {
 
           <button
             type="button"
-            onClick={refreshApplications}
+            onClick={() => void loadApplications()}
             disabled={loading}
             style={{
               ...buttonStyle,
@@ -391,7 +419,7 @@ export default function DriverApplicationsPage() {
               <div>{error}</div>
               <button
                 type="button"
-                onClick={refreshApplications}
+                onClick={() => void loadApplications()}
                 style={{ ...buttonStyle, marginTop: 12 }}
               >
                 إعادة المحاولة
