@@ -35,6 +35,7 @@ interface DriverApplication {
 }
 
 type FilterStatus = "ALL" | "PENDING" | "APPROVED" | "REJECTED";
+type ReviewStatus = "APPROVED" | "REJECTED";
 
 const statusLabels: Record<string, string> = {
   PENDING: "قيد المراجعة",
@@ -135,6 +136,12 @@ export default function DriverApplicationsPage() {
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<DriverApplication | null>(null);
 
+  const [reviewBusyDocumentId, setReviewBusyDocumentId] = useState("");
+  const [reviewError, setReviewError] = useState("");
+  const [reviewSuccess, setReviewSuccess] = useState("");
+  const [rejectingDocumentId, setRejectingDocumentId] = useState("");
+  const [rejectionNote, setRejectionNote] = useState("");
+
   useEffect(() => {
     let active = true;
 
@@ -171,12 +178,20 @@ export default function DriverApplicationsPage() {
     try {
       const data = await fetchDriverApplications();
       setApplications(data);
+
+      if (selected) {
+        const updatedSelected = data.find(
+          (item) => item.id === selected.id,
+        );
+
+        setSelected(updatedSelected ?? null);
+      }
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selected]);
 
   const counts = useMemo(
     () => ({
@@ -208,6 +223,113 @@ export default function DriverApplicationsPage() {
       return matchesStatus && matchesSearch;
     });
   }, [applications, filter, search]);
+
+  const updateDocumentStatus = useCallback(
+    (
+      applicationId: string,
+      documentId: string,
+      status: ReviewStatus,
+      note?: string,
+    ) => {
+      const updateApplication = (
+        application: DriverApplication,
+      ): DriverApplication => {
+        if (application.id !== applicationId) {
+          return application;
+        }
+
+        return {
+          ...application,
+          documents: application.documents.map((document) =>
+            document.id === documentId
+              ? {
+                  ...document,
+                  status,
+                  note: note ?? document.note,
+                }
+              : document,
+          ),
+        };
+      };
+
+      setApplications((current) =>
+        current.map(updateApplication),
+      );
+
+      setSelected((current) =>
+        current ? updateApplication(current) : current,
+      );
+    },
+    [],
+  );
+
+  const submitDocumentReview = useCallback(
+    async (
+      documentId: string,
+      status: ReviewStatus,
+      note?: string,
+    ) => {
+      if (!selected) {
+        return;
+      }
+
+      setReviewBusyDocumentId(documentId);
+      setReviewError("");
+      setReviewSuccess("");
+
+      try {
+        const response = await fetch(
+          `/api/admin/driver-applications/${encodeURIComponent(documentId)}/review`,
+          {
+            method: "PATCH",
+            credentials: "same-origin",
+            headers: {
+              Accept: "application/json",
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              status,
+              ...(note !== undefined ? { note } : {}),
+            }),
+            cache: "no-store",
+          },
+        );
+
+        const data: unknown = await response.json().catch(() => null);
+
+        if (!response.ok) {
+          const message =
+            typeof data === "object" &&
+            data !== null &&
+            "message" in data
+              ? String(data.message)
+              : "تعذرت مراجعة المستند";
+
+          throw new Error(message);
+        }
+
+        updateDocumentStatus(
+          selected.id,
+          documentId,
+          status,
+          note,
+        );
+
+        setRejectingDocumentId("");
+        setRejectionNote("");
+        setReviewSuccess(
+          status === "APPROVED"
+            ? "تم اعتماد المستند بنجاح."
+            : "تم رفض المستند وتسجيل السبب.",
+        );
+      } catch (err) {
+        setReviewError(getErrorMessage(err));
+      } finally {
+        setReviewBusyDocumentId("");
+      }
+    },
+    [selected, updateDocumentStatus],
+  );
 
   const cardStyle: React.CSSProperties = {
     background: "#ffffff",
@@ -503,7 +625,13 @@ export default function DriverApplicationsPage() {
                       <td style={{ padding: 13 }}>
                         <button
                           type="button"
-                          onClick={() => setSelected(item)}
+                          onClick={() => {
+                            setSelected(item);
+                            setReviewError("");
+                            setReviewSuccess("");
+                            setRejectingDocumentId("");
+                            setRejectionNote("");
+                          }}
                           style={{
                             ...buttonStyle,
                             color: "#087f75",
@@ -523,7 +651,12 @@ export default function DriverApplicationsPage() {
 
         {selected && (
           <div
-            onClick={() => setSelected(null)}
+            onClick={() => {
+              if (!reviewBusyDocumentId) {
+                setSelected(null);
+                setRejectingDocumentId("");
+              }
+            }}
             style={{
               position: "fixed",
               inset: 0,
@@ -565,6 +698,7 @@ export default function DriverApplicationsPage() {
 
                 <button
                   type="button"
+                  disabled={Boolean(reviewBusyDocumentId)}
                   onClick={() => setSelected(null)}
                   style={buttonStyle}
                 >
@@ -604,34 +738,235 @@ export default function DriverApplicationsPage() {
               )}
 
               <h3 style={{ fontSize: 15, marginTop: 22 }}>
-                المستندات المرفقة
+                المستندات المرفقة ومراجعتها
               </h3>
 
               {selected.documents.length === 0 ? (
                 <p>لا توجد مستندات مسجلة.</p>
               ) : (
-                <div style={{ display: "grid", gap: 9 }}>
+                <div style={{ display: "grid", gap: 12 }}>
                   {selected.documents.map((document) => (
                     <div
                       key={document.id}
                       style={{
                         border: "1px solid #e8edf1",
                         borderRadius: 10,
-                        padding: 12,
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        gap: 10,
-                        flexWrap: "wrap",
+                        padding: 13,
+                        display: "grid",
+                        gap: 12,
                       }}
                     >
-                      <span style={{ fontSize: 13, fontWeight: 700 }}>
-                        {documentLabels[document.type] ?? document.type}
-                      </span>
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: 10,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <span style={{ fontSize: 13, fontWeight: 700 }}>
+                          {documentLabels[document.type] ?? document.type}
+                        </span>
 
-                      <StatusBadge status={document.status} />
+                        <StatusBadge status={document.status} />
+                      </div>
+
+                      {document.note && (
+                        <p
+                          style={{
+                            margin: 0,
+                            color: document.status === "REJECTED" ? "#b42318" : "#667783",
+                            fontSize: 12,
+                            lineHeight: 1.7,
+                          }}
+                        >
+                          ملاحظة المراجعة: {document.note}
+                        </p>
+                      )}
+
+                      {document.status === "PENDING" && (
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                          <button
+                            type="button"
+                            disabled={Boolean(reviewBusyDocumentId)}
+                            onClick={() =>
+                              void submitDocumentReview(
+                                document.id,
+                                "APPROVED",
+                              )
+                            }
+                            style={{
+                              ...buttonStyle,
+                              background: "#16794c",
+                              color: "#fff",
+                              borderColor: "#16794c",
+                              opacity: reviewBusyDocumentId ? 0.6 : 1,
+                            }}
+                          >
+                            {reviewBusyDocumentId === document.id
+                              ? "جارٍ الحفظ..."
+                              : "اعتماد المستند"}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={Boolean(reviewBusyDocumentId)}
+                            onClick={() => {
+                              setReviewError("");
+                              setReviewSuccess("");
+                              setRejectingDocumentId(document.id);
+                              setRejectionNote("");
+                            }}
+                            style={{
+                              ...buttonStyle,
+                              background: "#fff",
+                              color: "#b42318",
+                              borderColor: "#efc4c1",
+                              opacity: reviewBusyDocumentId ? 0.6 : 1,
+                            }}
+                          >
+                            رفض المستند
+                          </button>
+                        </div>
+                      )}
+
+                      {rejectingDocumentId === document.id && (
+                        <div
+                          style={{
+                            padding: 13,
+                            borderRadius: 9,
+                            background: "#fff7f6",
+                            border: "1px solid #f2d3d0",
+                            display: "grid",
+                            gap: 10,
+                          }}
+                        >
+                          <label
+                            htmlFor={`rejection-${document.id}`}
+                            style={{
+                              fontSize: 13,
+                              fontWeight: 700,
+                              color: "#8f2822",
+                            }}
+                          >
+                            سبب رفض المستند (إلزامي)
+                          </label>
+
+                          <textarea
+                            id={`rejection-${document.id}`}
+                            value={rejectionNote}
+                            onChange={(event) =>
+                              setRejectionNote(event.target.value)
+                            }
+                            maxLength={500}
+                            rows={3}
+                            placeholder="اكتب سبب الرفض بوضوح..."
+                            style={{
+                              width: "100%",
+                              boxSizing: "border-box",
+                              resize: "vertical",
+                              padding: 11,
+                              border: "1px solid #e2c5c2",
+                              borderRadius: 8,
+                              fontFamily: "inherit",
+                              fontSize: 13,
+                              outlineColor: "#55b9ad",
+                            }}
+                          />
+
+                          <div
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              flexWrap: "wrap",
+                              gap: 8,
+                            }}
+                          >
+                            <span style={{ color: "#78858e", fontSize: 11 }}>
+                              {rejectionNote.length}/500
+                            </span>
+
+                            <div style={{ display: "flex", gap: 8 }}>
+                              <button
+                                type="button"
+                                disabled={Boolean(reviewBusyDocumentId)}
+                                onClick={() => {
+                                  setRejectingDocumentId("");
+                                  setRejectionNote("");
+                                  setReviewError("");
+                                }}
+                                style={buttonStyle}
+                              >
+                                إلغاء
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={
+                                  Boolean(reviewBusyDocumentId) ||
+                                  !rejectionNote.trim()
+                                }
+                                onClick={() =>
+                                  void submitDocumentReview(
+                                    document.id,
+                                    "REJECTED",
+                                    rejectionNote.trim(),
+                                  )
+                                }
+                                style={{
+                                  ...buttonStyle,
+                                  background: "#b42318",
+                                  color: "#fff",
+                                  borderColor: "#b42318",
+                                  opacity:
+                                    reviewBusyDocumentId || !rejectionNote.trim()
+                                      ? 0.5
+                                      : 1,
+                                }}
+                              >
+                                تأكيد الرفض
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ))}
+                </div>
+              )}
+
+              {reviewError && (
+                <div
+                  role="alert"
+                  style={{
+                    marginTop: 16,
+                    padding: 12,
+                    borderRadius: 9,
+                    background: "#fff0ef",
+                    color: "#a52a22",
+                    fontSize: 13,
+                    lineHeight: 1.7,
+                  }}
+                >
+                  {reviewError}
+                </div>
+              )}
+
+              {reviewSuccess && (
+                <div
+                  role="status"
+                  style={{
+                    marginTop: 16,
+                    padding: 12,
+                    borderRadius: 9,
+                    background: "#e2f6ed",
+                    color: "#16794c",
+                    fontSize: 13,
+                  }}
+                >
+                  {reviewSuccess}
                 </div>
               )}
 
@@ -666,8 +1001,8 @@ export default function DriverApplicationsPage() {
                   lineHeight: 1.8,
                 }}
               >
-                عرض التفاصيل متاح حالياً. إجراءات اعتماد المستندات
-                واتخاذ القرار النهائي ستُربط بعد تجهيز واجهاتها الآمنة.
+                مراجعة المستندات تتم بشكل مستقل. اعتماد المستند لا يعني
+                اعتماد طلب انضمام السائق بالكامل.
               </p>
             </section>
           </div>
