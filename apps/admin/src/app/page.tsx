@@ -1,6 +1,10 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import {
+  FormEvent,
+  useEffect,
+  useState,
+} from "react";
 
 interface AdminUser {
   id: string;
@@ -21,7 +25,69 @@ export default function LoginPage() {
   );
   const [user, setUser] = useState<AdminUser | null>(null);
   const [loading, setLoading] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    async function restoreSession() {
+      try {
+        const response = await fetch(
+          "/api/auth/admin/session",
+          {
+            method: "GET",
+            credentials: "same-origin",
+            cache: "no-store",
+          },
+        );
+
+        const data = (await response.json().catch(() => null)) as
+          | {
+              success?: boolean;
+              user?: AdminUser;
+              message?: string;
+            }
+          | null;
+
+        if (!active) {
+          return;
+        }
+
+        if (
+          response.ok &&
+          data?.success &&
+          data.user?.role === "ADMIN"
+        ) {
+          setUser(data.user);
+          setStep("success");
+          setError("");
+          return;
+        }
+
+        if (response.status !== 401 && response.status !== 403) {
+          setError(
+            data?.message ??
+              "تعذر التحقق من جلسة الإدارة",
+          );
+        }
+      } catch {
+        if (active) {
+          setError("تعذر الاتصال بالخادم للتحقق من الجلسة");
+        }
+      } finally {
+        if (active) {
+          setCheckingSession(false);
+        }
+      }
+    }
+
+    restoreSession();
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function requestOtp(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -119,6 +185,7 @@ export default function LoginPage() {
 
       setUser(data.user);
       setStep("success");
+      setCode("");
     } catch (err) {
       setError(
         err instanceof Error
@@ -135,16 +202,27 @@ export default function LoginPage() {
     setError("");
 
     try {
-      await fetch("/api/auth/admin/logout", {
-        method: "POST",
-      });
+      const response = await fetch(
+        "/api/auth/admin/logout",
+        {
+          method: "POST",
+        },
+      );
+
+      if (!response.ok) {
+        throw new Error("تعذر تسجيل الخروج");
+      }
 
       setUser(null);
       setCode("");
       setPhone("");
       setStep("phone");
-    } catch {
-      setError("تعذر تسجيل الخروج");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "تعذر تسجيل الخروج",
+      );
     } finally {
       setLoading(false);
     }
@@ -155,6 +233,7 @@ export default function LoginPage() {
       <section className="login-card">
         <div className="brand">
           <div className="brand-mark">م</div>
+
           <div>
             <h1>MISHWAR</h1>
             <p>منصة مشوار لإدارة النقل الذكي</p>
@@ -165,24 +244,32 @@ export default function LoginPage() {
           <span className="login-label">ADMINISTRATION</span>
 
           <h2>
-            {step === "success"
-              ? "تم تسجيل الدخول"
-              : "مرحباً بعودتك"}
+            {checkingSession
+              ? "جارٍ التحقق من الجلسة"
+              : step === "success"
+                ? "تم تسجيل الدخول"
+                : "مرحباً بعودتك"}
           </h2>
 
           <p>
-            {step === "phone" &&
+            {checkingSession &&
+              "يرجى الانتظار، نتحقق من صلاحية حساب الإدارة."}
+
+            {!checkingSession &&
+              step === "phone" &&
               "أدخل رقم هاتف حساب الإدارة للمتابعة."}
 
-            {step === "otp" &&
+            {!checkingSession &&
+              step === "otp" &&
               `أدخل رمز التحقق المرسل إلى ${phone}.`}
 
-            {step === "success" &&
+            {!checkingSession &&
+              step === "success" &&
               "تم التحقق من حساب الإدارة بنجاح."}
           </p>
         </div>
 
-        {step === "phone" && (
+        {!checkingSession && step === "phone" && (
           <form className="login-form" onSubmit={requestOtp}>
             <div className="form-group">
               <label htmlFor="phone">رقم الهاتف</label>
@@ -196,7 +283,9 @@ export default function LoginPage() {
                 placeholder="+2189XXXXXXXX"
                 autoComplete="tel"
                 value={phone}
-                onChange={(event) => setPhone(event.target.value)}
+                onChange={(event) =>
+                  setPhone(event.target.value)
+                }
                 required
                 disabled={loading}
               />
@@ -214,7 +303,7 @@ export default function LoginPage() {
           </form>
         )}
 
-        {step === "otp" && (
+        {!checkingSession && step === "otp" && (
           <form className="login-form" onSubmit={verifyOtp}>
             <div className="form-group">
               <label htmlFor="code">رمز التحقق</label>
@@ -266,7 +355,7 @@ export default function LoginPage() {
           </form>
         )}
 
-        {step === "success" && user && (
+        {!checkingSession && step === "success" && user && (
           <div className="login-form">
             <div className="form-group">
               <label>الحساب الإداري</label>
@@ -295,7 +384,9 @@ export default function LoginPage() {
               onClick={logout}
               disabled={loading}
             >
-              {loading ? "جارٍ تسجيل الخروج..." : "تسجيل الخروج"}
+              {loading
+                ? "جارٍ تسجيل الخروج..."
+                : "تسجيل الخروج"}
             </button>
           </div>
         )}
