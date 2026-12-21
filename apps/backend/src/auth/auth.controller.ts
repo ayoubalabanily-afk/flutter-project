@@ -82,6 +82,7 @@ export class AuthController {
         id: true,
         phone: true,
         fullName: true,
+        role: true,
         avatarUrl: true,
         language: true,
         driverProfile: {
