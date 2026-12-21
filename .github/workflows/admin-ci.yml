@@ -1,0 +1,53 @@
+name: Admin Dashboard CI
+
+"on":
+  push:
+    branches:
+      - main
+    paths:
+      - "apps/admin/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/admin-ci.yml"
+
+  pull_request:
+    paths:
+      - "apps/admin/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/admin-ci.yml"
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  admin:
+    name: Admin Dashboard Build
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6.1.1
+        with:
+          version: 9.15.9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 20.19.0
+
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Run ESLint
+        run: pnpm --filter admin lint
+
+      - name: Build admin dashboard
+        run: pnpm --filter admin build
+        env:
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:3000/api/v1
