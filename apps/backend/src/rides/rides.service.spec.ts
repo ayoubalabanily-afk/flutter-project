@@ -1,3 +1,4 @@
+
 import {
   BadRequestException,
   ConflictException,
@@ -86,6 +87,13 @@ describe('RidesService', () => {
 
   const configureTransaction = () => {
     tx = {
+      $queryRaw: jest.fn(async (query: any) => {
+        if (query.sql.includes('"DriverProfile"')) {
+          return [{ id: query.values[0] }];
+        }
+
+        return [];
+      }),
       user: {
         findUnique: jest.fn(),
       },
