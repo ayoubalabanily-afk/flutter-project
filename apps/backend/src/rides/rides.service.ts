@@ -1,4 +1,3 @@
-
 import {
   BadRequestException,
   ConflictException,
@@ -21,6 +20,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateRideDto } from './dto/create-ride.dto';
 import { PricingService } from './pricing.service';
+import { RouteDistanceService } from './route-distance.service';
 
 const ACTIVE_RIDE_STATUSES: RideStatus[] = [
   RideStatus.REQUESTED,
@@ -48,34 +48,8 @@ export class RidesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly pricingService: PricingService,
+    private readonly routeDistanceService: RouteDistanceService,
   ) {}
-
-  private calculateDistanceKm(
-    pickupLat: number,
-    pickupLng: number,
-    dropoffLat: number,
-    dropoffLng: number,
-  ): number {
-    const earthRadiusKm = 6371;
-    const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
-
-    const latitudeDelta = toRadians(dropoffLat - pickupLat);
-    const longitudeDelta = toRadians(dropoffLng - pickupLng);
-
-    const startLatitude = toRadians(pickupLat);
-    const endLatitude = toRadians(dropoffLat);
-
-    const haversine =
-      Math.sin(latitudeDelta / 2) ** 2 +
-      Math.cos(startLatitude) *
-        Math.cos(endLatitude) *
-        Math.sin(longitudeDelta / 2) ** 2;
-
-    const centralAngle =
-      2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
-
-    return earthRadiusKm * centralAngle;
-  }
 
   private async createOutboxEvent(
     tx: Prisma.TransactionClient,
@@ -426,12 +400,15 @@ export class RidesService {
       );
     }
 
-    const distanceKm = this.calculateDistanceKm(
-      dto.pickupLat,
-      dto.pickupLng,
-      dto.dropoffLat,
-      dto.dropoffLng,
-    );
+    // حساب المسافة حسب مسار الشوارع عبر Mapbox Directions.
+    // عند فشل الخدمة لا ننشئ الرحلة بمسافة تخمينية بديلة.
+    const distanceKm =
+      await this.routeDistanceService.calculateRouteDistanceKm(
+        dto.pickupLat,
+        dto.pickupLng,
+        dto.dropoffLat,
+        dto.dropoffLng,
+      );
 
     if (
       !Number.isFinite(distanceKm) ||
@@ -947,7 +924,7 @@ export class RidesService {
   }
 
   /**
-   * إكمال الرحلة وتسوية العمولة الفعلية.
+   * إكمال الرحلة وتسوية العمولة من السعر الثابت المحفوظ.
    *
    * walletBalance هو الرصيد المالي الفعلي.
    * reservedCommission هو مجموع الحجوزات غير المسواة.
@@ -981,13 +958,9 @@ export class RidesService {
         );
       }
 
-      if (
-        ride.appliedPricePerKm === null ||
-        ride.appliedMinimumFare === null ||
-        ride.appliedCommissionPercent === null
-      ) {
+      if (ride.appliedCommissionPercent === null) {
         throw new ConflictException(
-          'بيانات التسعير المحفوظة للرحلة غير مكتملة ولا يمكن تسويتها.',
+          'نسبة العمولة المحفوظة للرحلة غير متوفرة ولا يمكن تسويتها.',
         );
       }
 
@@ -1026,36 +999,15 @@ export class RidesService {
         );
       }
 
-      const savedDistance = Number(ride.estimatedDistanceKm);
+      // السعر المعتمد عند إنشاء الرحلة هو السعر النهائي الثابت.
+      // لا نعيد حسابه من المسافة أو من قواعد التسعير عند الإكمال.
+      const finalFare = new Prisma.Decimal(ride.estimatedFare);
 
-      const actualDistanceKm =
-        Number.isFinite(savedDistance) && savedDistance > 0
-          ? savedDistance
-          : this.calculateDistanceKm(
-              ride.pickupLat,
-              ride.pickupLng,
-              ride.dropoffLat,
-              ride.dropoffLng,
-            );
-
-      if (
-        !Number.isFinite(actualDistanceKm) ||
-        actualDistanceKm <= 0
-      ) {
+      if (!finalFare.greaterThan(0)) {
         throw new ConflictException(
-          'تعذر تحديد مسافة صالحة للرحلة من بياناتها المحفوظة.',
+          'السعر التقديري المحفوظ للرحلة غير صالح ولا يمكن تسويته.',
         );
       }
-
-      const distanceFare = new Prisma.Decimal(actualDistanceKm)
-        .mul(ride.appliedPricePerKm)
-        .toDecimalPlaces(2);
-
-      const finalFare = distanceFare.greaterThan(
-        ride.appliedMinimumFare,
-      )
-        ? distanceFare
-        : ride.appliedMinimumFare;
 
       const commissionAmount = finalFare
         .mul(commissionPercent)
@@ -1112,7 +1064,6 @@ export class RidesService {
         },
         data: {
           status: RideStatus.COMPLETED,
-          actualDistanceKm,
           finalFare,
           commissionAmount,
           driverEarning,
