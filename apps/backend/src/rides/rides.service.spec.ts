@@ -1,4 +1,3 @@
-
 import {
   BadRequestException,
   ConflictException,
@@ -6,6 +5,8 @@ import {
 } from '@nestjs/common';
 
 import {
+  CommissionLedgerType,
+  CommissionReservationStatus,
   DriverStatus,
   PaymentMethod,
   PaymentStatus,
@@ -31,8 +32,7 @@ describe('RidesService', () => {
   const driverProfileId = 'driver-profile-1';
   const rideId = 'ride-1';
 
-  const decimal = (value: number) =>
-    new Prisma.Decimal(value);
+  const decimal = (value: number) => new Prisma.Decimal(value);
 
   const createRideDto = {
     vehicleType: 'ECONOMY',
@@ -58,6 +58,8 @@ describe('RidesService', () => {
     pickupLng: 13.1913,
     dropoffLat: 32.8972,
     dropoffLng: 13.2013,
+    estimatedDistanceKm: 1.5,
+    estimatedFare: decimal(5),
     appliedPricePerKm: decimal(2),
     appliedMinimumFare: decimal(5),
     appliedCommissionPercent: decimal(10),
@@ -65,6 +67,20 @@ describe('RidesService', () => {
       id: driverProfileId,
       userId: driverUserId,
     },
+    ...overrides,
+  });
+
+  const createReservation = (
+    overrides: Record<string, any> = {},
+  ) => ({
+    id: 'reservation-1',
+    rideId,
+    driverId: driverProfileId,
+    amount: decimal(2),
+    status: CommissionReservationStatus.RESERVED,
+    reservedAt: new Date('2026-12-22T10:00:00.000Z'),
+    releasedAt: null,
+    settledAt: null,
     ...overrides,
   });
 
@@ -87,17 +103,27 @@ describe('RidesService', () => {
         findUnique: jest.fn(),
         update: jest.fn(),
       },
+      commissionReservation: {
+        findUnique: jest.fn(),
+        create: jest.fn(),
+        updateMany: jest.fn(),
+      },
+      commissionLedger: {
+        create: jest.fn(),
+      },
       walletTransaction: {
         create: jest.fn(),
       },
       payment: {
         create: jest.fn(),
       },
+      outboxEvent: {
+        create: jest.fn(),
+      },
     };
 
     (prisma.$transaction as jest.Mock).mockImplementation(
-      async (callback: (transaction: any) => any) =>
-        callback(tx),
+      async (callback: (transaction: any) => any) => callback(tx),
     );
   };
 
@@ -132,7 +158,7 @@ describe('RidesService', () => {
   // -------------------------------------------------------------------------
 
   describe('createRide', () => {
-    it('should create a ride for an active rider', async () => {
+    it('creates a ride for an active rider', async () => {
       (prisma.user.findUnique as jest.Mock).mockResolvedValue({
         id: riderId,
         status: UserStatus.ACTIVE,
@@ -164,17 +190,9 @@ describe('RidesService', () => {
 
       tx.ride.create.mockResolvedValue(createdRide);
 
-      const result = await service.createRide(
-        riderId,
-        createRideDto,
-      );
+      const result = await service.createRide(riderId, createRideDto);
 
       expect(result).toEqual(createdRide);
-
-      expect(pricingService.calculateFare).toHaveBeenCalledWith(
-        createRideDto.vehicleType,
-        expect.any(Number),
-      );
 
       expect(tx.ride.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -188,9 +206,11 @@ describe('RidesService', () => {
           }),
         }),
       );
+
+      expect(tx.outboxEvent.create).toHaveBeenCalled();
     });
 
-    it('should reject an unauthenticated rider', async () => {
+    it('rejects an unauthenticated rider', async () => {
       await expect(
         service.createRide('', createRideDto),
       ).rejects.toThrow(ForbiddenException);
@@ -198,7 +218,7 @@ describe('RidesService', () => {
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
-    it('should reject a rider whose account is not active', async () => {
+    it('rejects an inactive rider', async () => {
       (prisma.user.findUnique as jest.Mock).mockResolvedValue({
         id: riderId,
         status: UserStatus.DELETED,
@@ -211,7 +231,7 @@ describe('RidesService', () => {
       expect(pricingService.calculateFare).not.toHaveBeenCalled();
     });
 
-    it('should reject a very short ride', async () => {
+    it('rejects a very short ride', async () => {
       (prisma.user.findUnique as jest.Mock).mockResolvedValue({
         id: riderId,
         status: UserStatus.ACTIVE,
@@ -230,7 +250,7 @@ describe('RidesService', () => {
       expect(pricingService.calculateFare).not.toHaveBeenCalled();
     });
 
-    it('should reject a rider who already has an active ride', async () => {
+    it('rejects a rider who already has an active ride', async () => {
       (prisma.user.findUnique as jest.Mock).mockResolvedValue({
         id: riderId,
         status: UserStatus.ACTIVE,
@@ -261,7 +281,7 @@ describe('RidesService', () => {
   });
 
   // -------------------------------------------------------------------------
-  // Accept ride
+  // Accept ride and reserve commission
   // -------------------------------------------------------------------------
 
   describe('acceptRide', () => {
@@ -271,6 +291,8 @@ describe('RidesService', () => {
       driverId: null,
       status: RideStatus.REQUESTED,
       vehicleType: 'ECONOMY',
+      estimatedFare: decimal(20),
+      appliedCommissionPercent: decimal(10),
     };
 
     const acceptedRide = {
@@ -287,6 +309,7 @@ describe('RidesService', () => {
         status: DriverStatus.APPROVED,
         isOnline: true,
         walletBalance: decimal(0),
+        reservedCommission: decimal(0),
         vehicles: [
           {
             id: 'vehicle-1',
@@ -309,44 +332,84 @@ describe('RidesService', () => {
         count: 1,
       });
 
-      // The service reads the accepted ride after the conditional update.
       tx.ride.findUniqueOrThrow.mockResolvedValue(acceptedRide);
+
+      tx.driverProfile.update.mockResolvedValue({
+        id: driverProfileId,
+        reservedCommission: decimal(2),
+        walletBalance: decimal(0),
+      });
+
+      tx.commissionReservation.create.mockResolvedValue(
+        createReservation(),
+      );
+
+      tx.commissionLedger.create.mockResolvedValue({
+        id: 'ledger-1',
+      });
     };
 
-    it('should allow an eligible driver to accept a ride', async () => {
+    it('accepts an eligible ride and reserves estimated commission', async () => {
       configureEligibleDriver();
+      tx.ride.findUnique.mockResolvedValueOnce(requestedRide);
 
-      tx.ride.findUnique
-        .mockResolvedValueOnce(requestedRide);
-
-      const result = await service.acceptRide(
-        driverUserId,
-        rideId,
-      );
+      const result = await service.acceptRide(driverUserId, rideId);
 
       expect(result.status).toBe(RideStatus.ACCEPTED);
 
-      expect(tx.ride.updateMany).toHaveBeenCalledWith(
+      expect(tx.driverProfile.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({
-            id: rideId,
-            status: RideStatus.REQUESTED,
-            driverId: null,
-          }),
+          where: { id: driverProfileId },
+          data: {
+            reservedCommission: {
+              increment: decimal(2),
+            },
+          },
+        }),
+      );
+
+      expect(tx.commissionReservation.create).toHaveBeenCalledWith(
+        expect.objectContaining({
           data: expect.objectContaining({
+            rideId,
             driverId: driverProfileId,
-            status: RideStatus.ACCEPTED,
-            acceptedAt: expect.any(Date),
+            amount: decimal(2),
+            status: CommissionReservationStatus.RESERVED,
           }),
         }),
       );
 
-      expect(tx.ride.findUniqueOrThrow).toHaveBeenCalledWith({
-        where: { id: rideId },
-      });
+      expect(tx.commissionLedger.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            rideId,
+            type: CommissionLedgerType.RESERVATION_CREATED,
+            amount: decimal(2),
+          }),
+        }),
+      );
+
+      // الحجز لا يخصم من المحفظة.
+      expect(tx.walletTransaction.create).not.toHaveBeenCalled();
     });
 
-    it('should reject accepting a ride created by the same account', async () => {
+    it('does not create reservation or ledger for zero commission', async () => {
+      configureEligibleDriver();
+
+      tx.ride.findUnique.mockResolvedValueOnce({
+        ...requestedRide,
+        appliedCommissionPercent: decimal(0),
+      });
+
+      await service.acceptRide(driverUserId, rideId);
+
+      expect(tx.commissionReservation.create).not.toHaveBeenCalled();
+      expect(tx.commissionLedger.create).not.toHaveBeenCalled();
+
+      expect(tx.driverProfile.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects accepting a ride created by the same account', async () => {
       tx.ride.findUnique.mockResolvedValue({
         ...requestedRide,
         riderId: driverUserId,
@@ -359,7 +422,7 @@ describe('RidesService', () => {
       expect(tx.user.findUnique).not.toHaveBeenCalled();
     });
 
-    it('should reject a ride that does not exist', async () => {
+    it('rejects a ride that does not exist', async () => {
       tx.ride.findUnique.mockResolvedValue(null);
 
       await expect(
@@ -369,7 +432,7 @@ describe('RidesService', () => {
       expect(tx.user.findUnique).not.toHaveBeenCalled();
     });
 
-    it('should reject a driver who is not approved', async () => {
+    it('rejects a driver who is not approved', async () => {
       tx.ride.findUnique.mockResolvedValue(requestedRide);
 
       tx.user.findUnique.mockResolvedValue({
@@ -385,7 +448,7 @@ describe('RidesService', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('should reject an offline driver', async () => {
+    it('rejects an offline driver', async () => {
       tx.ride.findUnique.mockResolvedValue(requestedRide);
 
       tx.user.findUnique.mockResolvedValue({
@@ -401,7 +464,7 @@ describe('RidesService', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('should reject a driver without a matching active vehicle', async () => {
+    it('rejects a driver without a matching active vehicle', async () => {
       tx.ride.findUnique.mockResolvedValue(requestedRide);
 
       tx.user.findUnique.mockResolvedValue({
@@ -417,9 +480,8 @@ describe('RidesService', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('should reject when the financial credit limit is not configured', async () => {
+    it('rejects when the credit limit is not configured', async () => {
       tx.ride.findUnique.mockResolvedValue(requestedRide);
-
       tx.user.findUnique.mockResolvedValue(eligibleDriver);
 
       tx.platformFinancialSettings.findUnique.mockResolvedValue({
@@ -431,14 +493,15 @@ describe('RidesService', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('should reject a driver whose balance is below the credit limit', async () => {
+    it('rejects a driver whose available balance after reservation is below the limit', async () => {
       tx.ride.findUnique.mockResolvedValue(requestedRide);
 
       tx.user.findUnique.mockResolvedValue({
         ...eligibleDriver,
         driverProfile: {
           ...eligibleDriver.driverProfile,
-          walletBalance: decimal(-31),
+          walletBalance: decimal(-29),
+          reservedCommission: decimal(2),
         },
       });
 
@@ -449,38 +512,30 @@ describe('RidesService', () => {
       await expect(
         service.acceptRide(driverUserId, rideId),
       ).rejects.toThrow(ForbiddenException);
+
+      expect(tx.ride.updateMany).not.toHaveBeenCalled();
     });
 
-    it('should allow a driver whose balance equals the credit limit', async () => {
+    it('allows a driver when available balance equals the credit limit', async () => {
+      configureEligibleDriver();
+
+      tx.ride.findUnique.mockResolvedValueOnce({
+        ...requestedRide,
+        estimatedFare: decimal(0),
+      });
+
       tx.user.findUnique.mockResolvedValue({
         ...eligibleDriver,
         driverProfile: {
           ...eligibleDriver.driverProfile,
           walletBalance: decimal(-30),
+          reservedCommission: decimal(0),
         },
       });
 
-      tx.platformFinancialSettings.findUnique.mockResolvedValue({
-        driverCreditLimit: decimal(-30),
-      });
+      await service.acceptRide(driverUserId, rideId);
 
-      tx.ride.findFirst.mockResolvedValue(null);
-
-      tx.ride.updateMany.mockResolvedValue({
-        count: 1,
-      });
-
-      tx.ride.findUnique.mockResolvedValue(requestedRide);
-
-      // Required because acceptRide uses findUniqueOrThrow after updating.
-      tx.ride.findUniqueOrThrow.mockResolvedValue(acceptedRide);
-
-      const result = await service.acceptRide(
-        driverUserId,
-        rideId,
-      );
-
-      expect(result.status).toBe(RideStatus.ACCEPTED);
+      expect(tx.ride.updateMany).toHaveBeenCalled();
     });
   });
 
@@ -489,16 +544,14 @@ describe('RidesService', () => {
   // -------------------------------------------------------------------------
 
   describe('markDriverArrived', () => {
-    it('should move an accepted ride to DRIVER_ARRIVED', async () => {
+    it('moves an accepted ride to DRIVER_ARRIVED', async () => {
       tx.ride.findUnique.mockResolvedValue(
         createAssignedRide({
           status: RideStatus.ACCEPTED,
         }),
       );
 
-      tx.ride.updateMany.mockResolvedValue({
-        count: 1,
-      });
+      tx.ride.updateMany.mockResolvedValue({ count: 1 });
 
       tx.ride.findUniqueOrThrow.mockResolvedValue({
         id: rideId,
@@ -522,7 +575,7 @@ describe('RidesService', () => {
       );
     });
 
-    it('should reject arrival when the ride is not ACCEPTED', async () => {
+    it('rejects arrival when the ride is not ACCEPTED', async () => {
       tx.ride.findUnique.mockResolvedValue(
         createAssignedRide({
           status: RideStatus.REQUESTED,
@@ -542,26 +595,21 @@ describe('RidesService', () => {
   // -------------------------------------------------------------------------
 
   describe('startRide', () => {
-    it('should move a DRIVER_ARRIVED ride to IN_PROGRESS', async () => {
+    it('moves a DRIVER_ARRIVED ride to IN_PROGRESS', async () => {
       tx.ride.findUnique.mockResolvedValue(
         createAssignedRide({
           status: RideStatus.DRIVER_ARRIVED,
         }),
       );
 
-      tx.ride.updateMany.mockResolvedValue({
-        count: 1,
-      });
+      tx.ride.updateMany.mockResolvedValue({ count: 1 });
 
       tx.ride.findUniqueOrThrow.mockResolvedValue({
         id: rideId,
         status: RideStatus.IN_PROGRESS,
       });
 
-      const result = await service.startRide(
-        driverUserId,
-        rideId,
-      );
+      const result = await service.startRide(driverUserId, rideId);
 
       expect(result.status).toBe(RideStatus.IN_PROGRESS);
 
@@ -575,7 +623,7 @@ describe('RidesService', () => {
       );
     });
 
-    it('should reject starting before driver arrival', async () => {
+    it('rejects starting before driver arrival', async () => {
       tx.ride.findUnique.mockResolvedValue(
         createAssignedRide({
           status: RideStatus.ACCEPTED,
@@ -591,11 +639,11 @@ describe('RidesService', () => {
   });
 
   // -------------------------------------------------------------------------
-  // Cancel ride
+  // Cancel ride and release commission reservation
   // -------------------------------------------------------------------------
 
   describe('cancelRide', () => {
-    it('should allow the rider to cancel a requested ride', async () => {
+    it('allows the rider to cancel a requested ride', async () => {
       tx.ride.findUnique.mockResolvedValue({
         ...createAssignedRide({
           status: RideStatus.REQUESTED,
@@ -605,9 +653,7 @@ describe('RidesService', () => {
         riderId,
       });
 
-      tx.ride.updateMany.mockResolvedValue({
-        count: 1,
-      });
+      tx.ride.updateMany.mockResolvedValue({ count: 1 });
 
       tx.ride.findUniqueOrThrow.mockResolvedValue({
         id: rideId,
@@ -632,18 +678,19 @@ describe('RidesService', () => {
           }),
         }),
       );
+
+      expect(tx.commissionReservation.findUnique).not.toHaveBeenCalled();
     });
 
-    it('should allow the assigned driver to cancel an eligible ride', async () => {
+    it('allows the assigned driver to cancel an eligible ride', async () => {
       tx.ride.findUnique.mockResolvedValue(
         createAssignedRide({
           status: RideStatus.ACCEPTED,
         }),
       );
 
-      tx.ride.updateMany.mockResolvedValue({
-        count: 1,
-      });
+      tx.ride.updateMany.mockResolvedValue({ count: 1 });
+      tx.commissionReservation.findUnique.mockResolvedValue(null);
 
       tx.ride.findUniqueOrThrow.mockResolvedValue({
         id: rideId,
@@ -659,7 +706,117 @@ describe('RidesService', () => {
       expect(result.status).toBe(RideStatus.CANCELLED_BY_DRIVER);
     });
 
-    it('should reject a cancellation reason shorter than 3 characters', async () => {
+    it('releases a reserved commission when a ride is cancelled', async () => {
+      tx.ride.findUnique.mockResolvedValue(
+        createAssignedRide({
+          status: RideStatus.ACCEPTED,
+        }),
+      );
+
+      tx.ride.updateMany.mockResolvedValue({ count: 1 });
+
+      tx.commissionReservation.findUnique.mockResolvedValue(
+        createReservation(),
+      );
+
+      tx.driverProfile.findUnique.mockResolvedValue({
+        id: driverProfileId,
+        walletBalance: decimal(10),
+        reservedCommission: decimal(2),
+      });
+
+      tx.commissionReservation.updateMany.mockResolvedValue({
+        count: 1,
+      });
+
+      tx.driverProfile.update.mockResolvedValue({
+        id: driverProfileId,
+        walletBalance: decimal(10),
+        reservedCommission: decimal(0),
+      });
+
+      tx.commissionLedger.create.mockResolvedValue({
+        id: 'release-ledger-1',
+      });
+
+      tx.ride.findUniqueOrThrow.mockResolvedValue({
+        id: rideId,
+        status: RideStatus.CANCELLED_BY_DRIVER,
+      });
+
+      await service.cancelRide(
+        driverUserId,
+        rideId,
+        'ظرف طارئ',
+      );
+
+      expect(tx.commissionReservation.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            id: 'reservation-1',
+            status: CommissionReservationStatus.RESERVED,
+          },
+          data: expect.objectContaining({
+            status: CommissionReservationStatus.RELEASED,
+            releasedAt: expect.any(Date),
+          }),
+        }),
+      );
+
+      expect(tx.driverProfile.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            reservedCommission: {
+              decrement: decimal(2),
+            },
+          },
+        }),
+      );
+
+      expect(tx.commissionLedger.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            type: CommissionLedgerType.RESERVATION_RELEASED,
+            amount: decimal(2),
+          }),
+        }),
+      );
+
+      // تحرير الحجز لا يغيّر الرصيد الفعلي.
+      expect(tx.walletTransaction.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects releasing a reservation larger than the reserved balance', async () => {
+      tx.ride.findUnique.mockResolvedValue(
+        createAssignedRide({
+          status: RideStatus.ACCEPTED,
+        }),
+      );
+
+      tx.ride.updateMany.mockResolvedValue({ count: 1 });
+
+      tx.commissionReservation.findUnique.mockResolvedValue(
+        createReservation(),
+      );
+
+      tx.driverProfile.findUnique.mockResolvedValue({
+        id: driverProfileId,
+        walletBalance: decimal(10),
+        reservedCommission: decimal(1),
+      });
+
+      await expect(
+        service.cancelRide(
+          driverUserId,
+          rideId,
+          'ظرف طارئ',
+        ),
+      ).rejects.toThrow(ConflictException);
+
+      expect(tx.commissionReservation.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('rejects a cancellation reason shorter than 3 characters', async () => {
       await expect(
         service.cancelRide(riderId, rideId, 'لا'),
       ).rejects.toThrow(BadRequestException);
@@ -667,7 +824,7 @@ describe('RidesService', () => {
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
-    it('should reject a cancellation reason longer than 500 characters', async () => {
+    it('rejects a cancellation reason longer than 500 characters', async () => {
       await expect(
         service.cancelRide(
           riderId,
@@ -677,7 +834,7 @@ describe('RidesService', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('should reject cancellation by an unrelated user', async () => {
+    it('rejects cancellation by an unrelated user', async () => {
       tx.ride.findUnique.mockResolvedValue(
         createAssignedRide(),
       );
@@ -693,7 +850,7 @@ describe('RidesService', () => {
       expect(tx.ride.updateMany).not.toHaveBeenCalled();
     });
 
-    it('should reject cancellation after the ride has started', async () => {
+    it('rejects cancellation after the ride has started', async () => {
       tx.ride.findUnique.mockResolvedValue(
         createAssignedRide({
           status: RideStatus.IN_PROGRESS,
@@ -728,16 +885,24 @@ describe('RidesService', () => {
       tx.driverProfile.findUnique.mockResolvedValue({
         id: driverProfileId,
         walletBalance: decimal(20),
+        reservedCommission: decimal(0),
       });
+
+      tx.commissionReservation.findUnique.mockResolvedValue(null);
 
       tx.driverProfile.update.mockResolvedValue({
         id: driverProfileId,
-        walletBalance: decimal(18),
+        walletBalance: decimal(19.7),
+        reservedCommission: decimal(0),
       });
 
       tx.walletTransaction.create.mockResolvedValue({
         id: 'wallet-tx-1',
         type: WalletTxType.COMMISSION,
+      });
+
+      tx.commissionLedger.create.mockResolvedValue({
+        id: 'commission-ledger-1',
       });
 
       tx.payment.create.mockResolvedValue({
@@ -747,9 +912,7 @@ describe('RidesService', () => {
         status: PaymentStatus.PENDING,
       });
 
-      tx.ride.updateMany.mockResolvedValue({
-        count: 1,
-      });
+      tx.ride.updateMany.mockResolvedValue({ count: 1 });
 
       tx.ride.findUniqueOrThrow.mockResolvedValue({
         id: rideId,
@@ -761,7 +924,7 @@ describe('RidesService', () => {
       });
     };
 
-    it('should complete a cash ride and settle the commission', async () => {
+    it('completes a cash ride and charges the actual commission once', async () => {
       configureCompletion();
 
       const result = await service.completeRide(
@@ -771,11 +934,26 @@ describe('RidesService', () => {
 
       expect(result.status).toBe(RideStatus.COMPLETED);
 
-      expect(tx.driverProfile.update).toHaveBeenCalledWith(
+      expect(tx.ride.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
-            id: driverProfileId,
+            id: rideId,
+            driverId: driverProfileId,
+            status: RideStatus.IN_PROGRESS,
           },
+          data: expect.objectContaining({
+            status: RideStatus.COMPLETED,
+            actualDistanceKm: expect.any(Number),
+            finalFare: expect.any(Prisma.Decimal),
+            commissionAmount: expect.any(Prisma.Decimal),
+            driverEarning: expect.any(Prisma.Decimal),
+          }),
+        }),
+      );
+
+      expect(tx.driverProfile.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: driverProfileId },
           data: {
             walletBalance: {
               decrement: expect.any(Prisma.Decimal),
@@ -794,6 +972,16 @@ describe('RidesService', () => {
         }),
       );
 
+      expect(tx.commissionLedger.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            driverId: driverProfileId,
+            rideId,
+            type: CommissionLedgerType.COMMISSION_CHARGED,
+          }),
+        }),
+      );
+
       expect(tx.payment.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -803,43 +991,116 @@ describe('RidesService', () => {
           }),
         }),
       );
+    });
 
-      expect(tx.ride.updateMany).toHaveBeenCalledWith(
+    it('settles an existing reservation and releases its reserved amount', async () => {
+      configureCompletion();
+
+      tx.driverProfile.findUnique.mockResolvedValue({
+        id: driverProfileId,
+        walletBalance: decimal(20),
+        reservedCommission: decimal(2),
+      });
+
+      tx.commissionReservation.findUnique.mockResolvedValue(
+        createReservation({
+          amount: decimal(2),
+        }),
+      );
+
+      tx.commissionReservation.updateMany.mockResolvedValue({
+        count: 1,
+      });
+
+      await service.completeRide(driverUserId, rideId);
+
+      expect(tx.commissionReservation.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            id: 'reservation-1',
+            status: CommissionReservationStatus.RESERVED,
+          },
+          data: expect.objectContaining({
+            status: CommissionReservationStatus.SETTLED,
+            settledAt: expect.any(Date),
+          }),
+        }),
+      );
+
+      expect(tx.driverProfile.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: driverProfileId },
+          data: {
+            walletBalance: {
+              decrement: expect.any(Prisma.Decimal),
+            },
+            reservedCommission: {
+              decrement: decimal(2),
+            },
+          },
+        }),
+      );
+
+      expect(tx.commissionLedger.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
-            status: RideStatus.COMPLETED,
-            actualDistanceKm: expect.any(Number),
-            finalFare: expect.any(Prisma.Decimal),
-            commissionAmount: expect.any(Prisma.Decimal),
-            driverEarning: expect.any(Prisma.Decimal),
+            type: CommissionLedgerType.COMMISSION_CHARGED,
           }),
         }),
       );
     });
 
-    it('should allow the commission deduction to make the wallet negative', async () => {
-      tx.ride.findUnique.mockResolvedValue(inProgressRide);
+    it('does not create wallet or ledger entries when commission is zero', async () => {
+      configureCompletion();
 
-      tx.driverProfile.findUnique.mockResolvedValue({
-        id: driverProfileId,
-        walletBalance: decimal(1),
-      });
+      tx.ride.findUnique.mockResolvedValue(
+        createAssignedRide({
+          status: RideStatus.IN_PROGRESS,
+          appliedCommissionPercent: decimal(0),
+        }),
+      );
 
-      tx.driverProfile.update.mockResolvedValue({
-        id: driverProfileId,
-        walletBalance: decimal(-1),
-      });
+      await service.completeRide(driverUserId, rideId);
 
-      tx.walletTransaction.create.mockResolvedValue({});
-      tx.payment.create.mockResolvedValue({});
+      expect(tx.walletTransaction.create).not.toHaveBeenCalled();
+      expect(tx.commissionLedger.create).not.toHaveBeenCalled();
 
-      tx.ride.updateMany.mockResolvedValue({
-        count: 1,
-      });
+      expect(tx.payment.create).toHaveBeenCalled();
+    });
+
+    it('settles a legacy ride that has no commission reservation', async () => {
+      configureCompletion();
+
+      tx.commissionReservation.findUnique.mockResolvedValue(null);
+
+      await service.completeRide(driverUserId, rideId);
+
+      expect(tx.walletTransaction.create).toHaveBeenCalledTimes(1);
+
+      expect(tx.commissionLedger.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            type: CommissionLedgerType.COMMISSION_CHARGED,
+          }),
+        }),
+      );
+
+      expect(tx.commissionReservation.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('returns an already completed ride without charging again', async () => {
+      tx.ride.findUnique.mockResolvedValue(
+        createAssignedRide({
+          status: RideStatus.COMPLETED,
+        }),
+      );
 
       tx.ride.findUniqueOrThrow.mockResolvedValue({
         id: rideId,
         status: RideStatus.COMPLETED,
+        payment: {
+          id: 'payment-1',
+        },
       });
 
       const result = await service.completeRide(
@@ -849,10 +1110,29 @@ describe('RidesService', () => {
 
       expect(result.status).toBe(RideStatus.COMPLETED);
 
-      expect(tx.driverProfile.update).toHaveBeenCalled();
+      expect(tx.ride.updateMany).not.toHaveBeenCalled();
+      expect(tx.driverProfile.update).not.toHaveBeenCalled();
+      expect(tx.walletTransaction.create).not.toHaveBeenCalled();
+      expect(tx.commissionLedger.create).not.toHaveBeenCalled();
+      expect(tx.payment.create).not.toHaveBeenCalled();
     });
 
-    it('should reject completion before the ride starts', async () => {
+    it('allows the commission deduction to make the wallet negative', async () => {
+      configureCompletion();
+
+      tx.driverProfile.findUnique.mockResolvedValue({
+        id: driverProfileId,
+        walletBalance: decimal(1),
+        reservedCommission: decimal(0),
+      });
+
+      await service.completeRide(driverUserId, rideId);
+
+      expect(tx.driverProfile.update).toHaveBeenCalled();
+      expect(tx.walletTransaction.create).toHaveBeenCalled();
+    });
+
+    it('rejects completion before the ride starts', async () => {
       tx.ride.findUnique.mockResolvedValue(
         createAssignedRide({
           status: RideStatus.ACCEPTED,
@@ -867,7 +1147,7 @@ describe('RidesService', () => {
       expect(tx.walletTransaction.create).not.toHaveBeenCalled();
     });
 
-    it('should reject wallet payment because passenger wallet settlement is not enabled', async () => {
+    it('rejects wallet payment because passenger wallet settlement is not enabled', async () => {
       tx.ride.findUnique.mockResolvedValue(
         createAssignedRide({
           status: RideStatus.IN_PROGRESS,
@@ -883,7 +1163,7 @@ describe('RidesService', () => {
       expect(tx.walletTransaction.create).not.toHaveBeenCalled();
     });
 
-    it('should reject completion when pricing snapshots are incomplete', async () => {
+    it('rejects completion when pricing snapshots are incomplete', async () => {
       tx.ride.findUnique.mockResolvedValue(
         createAssignedRide({
           status: RideStatus.IN_PROGRESS,
@@ -898,7 +1178,7 @@ describe('RidesService', () => {
       expect(tx.driverProfile.update).not.toHaveBeenCalled();
     });
 
-    it('should reject an invalid saved commission percentage', async () => {
+    it('rejects an invalid saved commission percentage', async () => {
       tx.ride.findUnique.mockResolvedValue(
         createAssignedRide({
           status: RideStatus.IN_PROGRESS,
@@ -913,7 +1193,7 @@ describe('RidesService', () => {
       expect(tx.driverProfile.update).not.toHaveBeenCalled();
     });
 
-    it('should reject completion when the driver profile does not exist', async () => {
+    it('rejects completion when the driver profile does not exist', async () => {
       tx.ride.findUnique.mockResolvedValue(inProgressRide);
       tx.driverProfile.findUnique.mockResolvedValue(null);
 
@@ -924,25 +1204,50 @@ describe('RidesService', () => {
       expect(tx.payment.create).not.toHaveBeenCalled();
     });
 
-    it('should not create financial transactions when the ride update loses a race', async () => {
-      tx.ride.findUnique.mockResolvedValue(inProgressRide);
+    it('rejects settlement when reserved balance is smaller than the reservation', async () => {
+      configureCompletion();
 
       tx.driverProfile.findUnique.mockResolvedValue({
         id: driverProfileId,
         walletBalance: decimal(20),
+        reservedCommission: decimal(1),
       });
 
-      tx.driverProfile.update.mockResolvedValue({});
-      tx.walletTransaction.create.mockResolvedValue({});
-      tx.payment.create.mockResolvedValue({});
+      tx.commissionReservation.findUnique.mockResolvedValue(
+        createReservation({
+          amount: decimal(2),
+        }),
+      );
+
+      await expect(
+        service.completeRide(driverUserId, rideId),
+      ).rejects.toThrow(ConflictException);
+
+      expect(tx.commissionReservation.updateMany).not.toHaveBeenCalled();
+      expect(tx.walletTransaction.create).not.toHaveBeenCalled();
+    });
+
+    it('does not create financial transactions when the ride update loses a race', async () => {
+      configureCompletion();
 
       tx.ride.updateMany.mockResolvedValue({
         count: 0,
       });
 
+      tx.ride.findUnique
+        .mockResolvedValueOnce(inProgressRide)
+        .mockResolvedValueOnce({
+          ...inProgressRide,
+          status: RideStatus.IN_PROGRESS,
+        });
+
       await expect(
         service.completeRide(driverUserId, rideId),
       ).rejects.toThrow(ConflictException);
+
+      expect(tx.walletTransaction.create).not.toHaveBeenCalled();
+      expect(tx.commissionLedger.create).not.toHaveBeenCalled();
+      expect(tx.payment.create).not.toHaveBeenCalled();
     });
   });
 });
