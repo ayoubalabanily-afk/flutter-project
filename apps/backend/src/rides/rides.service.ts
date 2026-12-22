@@ -6,6 +6,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  CommissionLedgerType,
+  CommissionReservationStatus,
   DriverStatus,
   PaymentMethod,
   PaymentStatus,
@@ -47,10 +49,6 @@ export class RidesService {
     private readonly pricingService: PricingService,
   ) {}
 
-  /**
-   * Haversine distance in kilometres.
-   * This is the current project's straight-line estimate, not road distance.
-   */
   private calculateDistanceKm(
     pickupLat: number,
     pickupLng: number,
@@ -84,8 +82,6 @@ export class RidesService {
     eventType: string,
     payload: Prisma.InputJsonObject,
   ): Promise<void> {
-    // The optional check also keeps lightweight unit-test transaction mocks usable.
-    // In the real Prisma transaction client, OutboxEvent is available.
     if (!tx.outboxEvent?.create) {
       return;
     }
@@ -146,6 +142,145 @@ export class RidesService {
     return ride;
   }
 
+  /**
+   * حجز العمولة التقديرية دون خصمها من المحفظة.
+   * reservedCommission هو المبلغ المحجوز، وليس خصماً مالياً.
+   */
+  private async reserveCommission(
+    tx: Prisma.TransactionClient,
+    options: {
+      rideId: string;
+      driverId: string;
+      amount: Prisma.Decimal;
+      reservedBefore: Prisma.Decimal;
+      walletBalance: Prisma.Decimal;
+    },
+  ): Promise<void> {
+    if (!options.amount.greaterThan(0)) {
+      return;
+    }
+
+    const reservedAfter = options.reservedBefore.add(options.amount);
+
+    await tx.driverProfile.update({
+      where: { id: options.driverId },
+      data: {
+        reservedCommission: {
+          increment: options.amount,
+        },
+      },
+    });
+
+    await tx.commissionReservation.create({
+      data: {
+        rideId: options.rideId,
+        driverId: options.driverId,
+        amount: options.amount,
+        status: CommissionReservationStatus.RESERVED,
+      },
+    });
+
+    await tx.commissionLedger.create({
+      data: {
+        driverId: options.driverId,
+        rideId: options.rideId,
+        type: CommissionLedgerType.RESERVATION_CREATED,
+        amount: options.amount,
+        reservedAfter,
+        walletBalanceAfter: options.walletBalance,
+        note: `حجز العمولة التقديرية للرحلة ${options.rideId}`,
+      },
+    });
+  }
+
+  /**
+   * تحرير حجز العمولة عند إلغاء الرحلة.
+   * لا يتم تعديل walletBalance لأن الحجز لم يكن خصماً.
+   */
+  private async releaseCommissionReservation(
+    tx: Prisma.TransactionClient,
+    rideId: string,
+    driverId: string,
+    now: Date,
+  ): Promise<void> {
+    const reservation = await tx.commissionReservation.findUnique({
+      where: { rideId },
+    });
+
+    if (
+      !reservation ||
+      reservation.status !== CommissionReservationStatus.RESERVED
+    ) {
+      return;
+    }
+
+    const driver = await tx.driverProfile.findUnique({
+      where: { id: driverId },
+      select: {
+        id: true,
+        walletBalance: true,
+        reservedCommission: true,
+      },
+    });
+
+    if (!driver) {
+      throw new NotFoundException(
+        'ملف السائق غير موجود لتحرير حجز العمولة.',
+      );
+    }
+
+    const reservedBefore = new Prisma.Decimal(
+      driver.reservedCommission ?? 0,
+    );
+
+    if (reservedBefore.lessThan(reservation.amount)) {
+      throw new ConflictException(
+        'قيمة العمولة المحجوزة غير متطابقة مع رصيد الحجوزات.',
+      );
+    }
+
+    const reservationUpdate =
+      await tx.commissionReservation.updateMany({
+        where: {
+          id: reservation.id,
+          status: CommissionReservationStatus.RESERVED,
+        },
+        data: {
+          status: CommissionReservationStatus.RELEASED,
+          releasedAt: now,
+        },
+      });
+
+    if (reservationUpdate.count !== 1) {
+      throw new ConflictException(
+        'سبق تحرير حجز العمولة أو تغيرت حالته.',
+      );
+    }
+
+    const reservedAfter = reservedBefore.sub(reservation.amount);
+
+    await tx.driverProfile.update({
+      where: { id: driverId },
+      data: {
+        reservedCommission: {
+          decrement: reservation.amount,
+        },
+      },
+    });
+
+    await tx.commissionLedger.create({
+      data: {
+        driverId,
+        rideId,
+        type: CommissionLedgerType.RESERVATION_RELEASED,
+        amount: reservation.amount,
+        reservedAfter,
+        walletBalanceAfter: driver.walletBalance,
+        note: `تحرير حجز العمولة بسبب إلغاء الرحلة ${rideId}`,
+      },
+    });
+  }
+
   private async updateRideStatus(
     tx: Prisma.TransactionClient,
     options: {
@@ -193,10 +328,6 @@ export class RidesService {
     });
   }
 
-  /**
-   * Create a ride for the authenticated rider.
-   * Rider identity is always supplied by the authenticated controller.
-   */
   async createRide(riderId: string, dto: CreateRideDto) {
     if (!riderId?.trim()) {
       throw new ForbiddenException('يجب تسجيل الدخول لطلب رحلة.');
@@ -237,8 +368,6 @@ export class RidesService {
       distanceKm,
     );
 
-    // Fail with a controlled domain error instead of allowing an undefined
-    // pricing value to reach Prisma or the Outbox JSON payload.
     if (
       !pricing ||
       pricing.estimatedFare === null ||
@@ -257,7 +386,6 @@ export class RidesService {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
-        // Recheck account state inside the transaction.
         const currentRider = await tx.user.findUnique({
           where: { id: riderId },
           select: {
@@ -330,8 +458,6 @@ export class RidesService {
         return ride;
       });
     } catch (error) {
-      // The partial unique index is the final protection against two
-      // simultaneous active ride requests from the same rider.
       if (this.isPrismaUniqueConstraintError(error)) {
         throw new ConflictException(
           'لديك رحلة نشطة بالفعل ولا يمكنك طلب رحلة أخرى.',
@@ -342,9 +468,6 @@ export class RidesService {
     }
   }
 
-  /**
-   * Accept a requested ride for the authenticated driver.
-   */
   async acceptRide(driverUserId: string, rideId: string) {
     if (!driverUserId?.trim()) {
       throw new ForbiddenException('يجب تسجيل الدخول كسائق لقبول الرحلة.');
@@ -372,6 +495,23 @@ export class RidesService {
         ) {
           throw new ConflictException(
             'لم تعد هذه الرحلة متاحة للقبول.',
+          );
+        }
+
+        if (ride.appliedCommissionPercent === null) {
+          throw new ConflictException(
+            'نسبة العمولة المحفوظة للرحلة غير متوفرة.',
+          );
+        }
+
+        const commissionPercent = ride.appliedCommissionPercent;
+
+        if (
+          commissionPercent.lessThan(0) ||
+          commissionPercent.greaterThan(100)
+        ) {
+          throw new ConflictException(
+            'نسبة العمولة المحفوظة للرحلة غير صالحة.',
           );
         }
 
@@ -439,11 +579,30 @@ export class RidesService {
           );
         }
 
-        // The wallet itself is the single balance/debt figure.
-        // A balance equal to the negative limit remains eligible.
-        if (driver.walletBalance.lessThan(creditLimit)) {
+        const reservedBefore = new Prisma.Decimal(
+          driver.reservedCommission ?? 0,
+        );
+
+        const estimatedCommission = new Prisma.Decimal(ride.estimatedFare)
+          .mul(commissionPercent)
+          .div(100)
+          .toDecimalPlaces(2);
+
+        if (estimatedCommission.lessThan(0)) {
+          throw new ConflictException(
+            'قيمة العمولة التقديرية غير صالحة.',
+          );
+        }
+
+        // الرصيد المتاح بعد الحجز الجديد.
+        // الحجز لا يخصم من walletBalance.
+        const availableAfterReservation = driver.walletBalance
+          .sub(reservedBefore)
+          .sub(estimatedCommission);
+
+        if (availableAfterReservation.lessThan(creditLimit)) {
           throw new ForbiddenException(
-            'تجاوز رصيد المحفظة حد الائتمان المسموح. اشحن المحفظة قبل قبول رحلات جديدة.',
+            'الرصيد المتاح بعد حجز العمولة سيتجاوز حد الائتمان المسموح.',
           );
         }
 
@@ -484,6 +643,14 @@ export class RidesService {
           );
         }
 
+        await this.reserveCommission(tx, {
+          rideId,
+          driverId: driver.id,
+          amount: estimatedCommission,
+          reservedBefore,
+          walletBalance: driver.walletBalance,
+        });
+
         await this.createOutboxEvent(
           tx,
           rideId,
@@ -494,6 +661,7 @@ export class RidesService {
             driverId: driver.id,
             driverUserId,
             status: RideStatus.ACCEPTED,
+            estimatedCommission: estimatedCommission.toString(),
             occurredAt: now.toISOString(),
           },
         );
@@ -513,9 +681,6 @@ export class RidesService {
     }
   }
 
-  /**
-   * Mark the assigned driver's arrival at the pickup point.
-   */
   async markDriverArrived(driverUserId: string, rideId: string) {
     return this.prisma.$transaction(async (tx) => {
       const ride = await this.getAssignedDriverOrThrow(
@@ -541,9 +706,6 @@ export class RidesService {
     });
   }
 
-  /**
-   * Start a ride after the driver has marked arrival.
-   */
   async startRide(driverUserId: string, rideId: string) {
     return this.prisma.$transaction(async (tx) => {
       const ride = await this.getAssignedDriverOrThrow(
@@ -569,10 +731,6 @@ export class RidesService {
     });
   }
 
-  /**
-   * Cancel a ride by its rider or assigned driver.
-   * Cancellation is not allowed after the ride has started.
-   */
   async cancelRide(
     userId: string,
     rideId: string,
@@ -640,6 +798,15 @@ export class RidesService {
         );
       }
 
+      if (ride.driverId) {
+        await this.releaseCommissionReservation(
+          tx,
+          rideId,
+          ride.driverId,
+          now,
+        );
+      }
+
       await this.createOutboxEvent(
         tx,
         rideId,
@@ -662,11 +829,11 @@ export class RidesService {
   }
 
   /**
-   * Complete an in-progress cash ride and debit the commission from the
-   * driver's wallet balance. The wallet is allowed to become negative.
+   * إكمال الرحلة وتسوية العمولة الفعلية.
    *
-   * WALLET payment is deliberately rejected until a passenger wallet
-   * balance and its transactional settlement flow exist in the schema.
+   * walletBalance هو الرصيد المالي الفعلي.
+   * reservedCommission هو مجموع الحجوزات غير المسواة.
+   * CommissionLedger سجل تدقيقي ولا يغيّر الرصيد.
    */
   async completeRide(driverUserId: string, rideId: string) {
     return this.prisma.$transaction(async (tx) => {
@@ -676,7 +843,6 @@ export class RidesService {
         rideId,
       );
 
-      // Make simultaneous/retried completion requests idempotent.
       if (ride.status === RideStatus.COMPLETED) {
         return tx.ride.findUniqueOrThrow({
           where: { id: rideId },
@@ -728,6 +894,7 @@ export class RidesService {
         select: {
           id: true,
           walletBalance: true,
+          reservedCommission: true,
         },
       });
 
@@ -737,12 +904,8 @@ export class RidesService {
         );
       }
 
-      // There is no GPS route-tracking completion input in the current
-      // controller, so the saved distance estimate remains the distance basis.
       const savedDistance = Number(ride.estimatedDistanceKm);
 
-      // Older records and unit-test fixtures may not carry the estimate.
-      // In that case derive the same straight-line distance from saved points.
       const actualDistanceKm =
         Number.isFinite(savedDistance) && savedDistance > 0
           ? savedDistance
@@ -778,11 +941,35 @@ export class RidesService {
         .toDecimalPlaces(2);
 
       const driverEarning = finalFare.sub(commissionAmount);
-      const balanceAfter = driver.walletBalance.sub(commissionAmount);
+      const walletBalanceAfter =
+        driver.walletBalance.sub(commissionAmount);
+
+      const reservation = await tx.commissionReservation.findUnique({
+        where: { rideId },
+      });
+
+      const reservedBefore = new Prisma.Decimal(
+        driver.reservedCommission ?? 0,
+      );
+
+      let reservedAfter = reservedBefore;
+
+      if (
+        reservation &&
+        reservation.status === CommissionReservationStatus.RESERVED
+      ) {
+        if (reservedBefore.lessThan(reservation.amount)) {
+          throw new ConflictException(
+            'قيمة حجز العمولة لا تتطابق مع إجمالي الحجوزات لدى السائق.',
+          );
+        }
+
+        reservedAfter = reservedBefore.sub(reservation.amount);
+      }
+
       const now = new Date();
 
-      // Claim completion first. This conditional state transition ensures
-      // only one concurrent request can perform the financial settlement.
+      // لا تتم أي تسوية إلا بعد نجاح الانتقال المشروط إلى COMPLETED.
       const rideUpdate = await tx.ride.updateMany({
         where: {
           id: rideId,
@@ -819,29 +1006,81 @@ export class RidesService {
         );
       }
 
-      // The negative balance is intentional: the driver's debt remains
-      // represented by walletBalance itself, not a separate debt balance.
-      await tx.driverProfile.update({
-        where: { id: driver.id },
-        data: {
-          walletBalance: {
-            decrement: commissionAmount,
-          },
-        },
-      });
+      // تسوية الحجز السابق إن وجد.
+      if (
+        reservation &&
+        reservation.status === CommissionReservationStatus.RESERVED
+      ) {
+        const reservationUpdate =
+          await tx.commissionReservation.updateMany({
+            where: {
+              id: reservation.id,
+              status: CommissionReservationStatus.RESERVED,
+            },
+            data: {
+              status: CommissionReservationStatus.SETTLED,
+              settledAt: now,
+            },
+          });
 
-      await tx.walletTransaction.create({
-        data: {
-          driverId: driver.id,
-          type: WalletTxType.COMMISSION,
-          // Commission entries are stored as a positive commission amount;
-          // the actual debit is represented by the wallet balance decrement.
-          amount: commissionAmount,
-          balanceAfter,
-          rideId,
-          note: `عمولة رحلة ${rideId}`,
-        },
-      });
+        if (reservationUpdate.count !== 1) {
+          throw new ConflictException(
+            'سبق تسوية حجز العمولة أو تغيرت حالته.',
+          );
+        }
+      }
+
+      // تحديث الرصيد الفعلي والحجز في عملية واحدة.
+      const driverUpdateData: Prisma.DriverProfileUpdateInput = {};
+
+      if (commissionAmount.greaterThan(0)) {
+        driverUpdateData.walletBalance = {
+          decrement: commissionAmount,
+        };
+      }
+
+      if (
+        reservation &&
+        reservation.status === CommissionReservationStatus.RESERVED
+      ) {
+        driverUpdateData.reservedCommission = {
+          decrement: reservation.amount,
+        };
+      }
+
+      if (Object.keys(driverUpdateData).length > 0) {
+        await tx.driverProfile.update({
+          where: { id: driver.id },
+          data: driverUpdateData,
+        });
+      }
+
+      // لا ننشئ حركة محفظة بقيمة صفر.
+      if (commissionAmount.greaterThan(0)) {
+        await tx.walletTransaction.create({
+          data: {
+            driverId: driver.id,
+            type: WalletTxType.COMMISSION,
+            amount: commissionAmount,
+            balanceAfter: walletBalanceAfter,
+            rideId,
+            note: `عمولة رحلة ${rideId}`,
+          },
+        });
+
+        // سجل تدقيقي فقط؛ لا يخصم من walletBalance.
+        await tx.commissionLedger.create({
+          data: {
+            driverId: driver.id,
+            rideId,
+            type: CommissionLedgerType.COMMISSION_CHARGED,
+            amount: commissionAmount,
+            reservedAfter,
+            walletBalanceAfter,
+            note: `تسوية العمولة الفعلية للرحلة ${rideId}`,
+          },
+        });
+      }
 
       await tx.payment.create({
         data: {
