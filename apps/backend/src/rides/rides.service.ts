@@ -1,3 +1,4 @@
+
 import {
   BadRequestException,
   ConflictException,
@@ -108,14 +109,14 @@ export class RidesService {
     }
 
     const target = error.meta?.target;
-    const normalizedTarget = Array.isArray(target)
-      ? target.join(',').toLowerCase()
+    const normalizedTargets = Array.isArray(target)
+      ? target.map((value) => String(value).toLowerCase().trim())
       : typeof target === 'string'
-        ? target.toLowerCase()
-        : '';
+        ? [target.toLowerCase().trim()]
+        : [];
 
     return expectedTargets.some((expected) =>
-      normalizedTarget.includes(expected.toLowerCase()),
+      normalizedTargets.includes(expected.toLowerCase().trim()),
     );
   }
 
@@ -280,6 +281,12 @@ export class RidesService {
       reservation.status !== CommissionReservationStatus.RESERVED
     ) {
       return;
+    }
+
+    if (reservation.driverId !== driverId) {
+      throw new ConflictException(
+        'حجز العمولة مرتبط بملف سائق مختلف عن السائق المعيّن للرحلة.',
+      );
     }
 
     const driver = await tx.driverProfile.findUnique({
@@ -533,8 +540,7 @@ export class RidesService {
       if (
         this.isPrismaUniqueConstraintErrorFor(error, [
           'riderId',
-          'active_rider',
-          'one_active_per_rider',
+          'Ride_one_active_per_rider',
         ])
       ) {
         throw new ConflictException(
@@ -778,9 +784,7 @@ export class RidesService {
       if (
         this.isPrismaUniqueConstraintErrorFor(error, [
           'driverId',
-          'active_driver',
-          'one_active_per_driver',
-          'rideId',
+          'Ride_one_active_ride_per_driver',
         ])
       ) {
         throw new ConflictException(
@@ -794,6 +798,7 @@ export class RidesService {
 
   async markDriverArrived(driverUserId: string, rideId: string) {
     return this.prisma.$transaction(async (tx) => {
+      await this.lockRideForUpdate(tx, rideId);
       const ride = await this.getAssignedDriverOrThrow(
         tx,
         driverUserId,
@@ -819,6 +824,7 @@ export class RidesService {
 
   async startRide(driverUserId: string, rideId: string) {
     return this.prisma.$transaction(async (tx) => {
+      await this.lockRideForUpdate(tx, rideId);
       const ride = await this.getAssignedDriverOrThrow(
         tx,
         driverUserId,
@@ -1068,6 +1074,24 @@ export class RidesService {
 
       if (
         reservation &&
+        reservation.driverId !== driver.id
+      ) {
+        throw new ConflictException(
+          'حجز العمولة مرتبط بملف سائق مختلف عن السائق المعيّن للرحلة.',
+        );
+      }
+
+      if (
+        reservation &&
+        reservation.status !== CommissionReservationStatus.RESERVED
+      ) {
+        throw new ConflictException(
+          'حالة حجز العمولة لا تسمح بتسوية هذه الرحلة.',
+        );
+      }
+
+      if (
+        reservation &&
         reservation.status === CommissionReservationStatus.RESERVED
       ) {
         if (reservedBefore.lessThan(reservation.amount)) {
@@ -1172,6 +1196,28 @@ export class RidesService {
 
       const walletBalanceAfter = updatedDriver.walletBalance;
       const reservedAfter = updatedDriver.reservedCommission;
+
+      // إذا كانت العمولة الفعلية أقل من الحجز التقديري،
+      // نسجل الفرق المحرر في الدفتر دون إجراء أي تعديل إضافي على الرصيد.
+      if (
+        reservation &&
+        reservation.status === CommissionReservationStatus.RESERVED &&
+        reservation.amount.greaterThan(commissionAmount)
+      ) {
+        const releasedDifference = reservation.amount.sub(commissionAmount);
+
+        await tx.commissionLedger.create({
+          data: {
+            driverId: driver.id,
+            rideId,
+            type: CommissionLedgerType.RESERVATION_RELEASED,
+            amount: releasedDifference,
+            reservedAfter,
+            walletBalanceAfter,
+            note: `تحرير الفرق بين العمولة المحجوزة والفعلية للرحلة ${rideId}`,
+          },
+        });
+      }
 
       // لا ننشئ حركة محفظة بقيمة صفر.
       if (commissionAmount.greaterThan(0)) {
