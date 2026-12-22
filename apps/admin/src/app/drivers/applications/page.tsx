@@ -1,7 +1,7 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import DocumentPreview from "./document-preview";
 
 interface DriverApplication {
   id: string;
@@ -771,6 +771,11 @@ export default function DriverApplicationsPage() {
 
                         <StatusBadge status={document.status} />
                       </div>
+
+                      <DocumentPreview
+                        documentId={document.id}
+                        label={documentLabels[document.type] ?? document.type}
+                      />
 
                       {document.note && (
                         <p
