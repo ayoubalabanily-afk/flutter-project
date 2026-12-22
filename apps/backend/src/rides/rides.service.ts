@@ -96,10 +96,71 @@ export class RidesService {
     });
   }
 
-  private isPrismaUniqueConstraintError(error: unknown): boolean {
-    return (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === 'P2002'
+  private isPrismaUniqueConstraintErrorFor(
+    error: unknown,
+    expectedTargets: string[],
+  ): boolean {
+    if (
+      !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+      error.code !== 'P2002'
+    ) {
+      return false;
+    }
+
+    const target = error.meta?.target;
+    const normalizedTarget = Array.isArray(target)
+      ? target.join(',').toLowerCase()
+      : typeof target === 'string'
+        ? target.toLowerCase()
+        : '';
+
+    return expectedTargets.some((expected) =>
+      normalizedTarget.includes(expected.toLowerCase()),
+    );
+  }
+
+  /**
+   * ترتيب الأقفال ثابت في عمليات الرحلة المالية:
+   * Ride ثم DriverProfile ثم Vehicle/CommissionReservation.
+   * هذا يقلل احتمالات التعارض الدائري بين الإكمال والإلغاء والقبول.
+   */
+  private async lockRideForUpdate(
+    tx: Prisma.TransactionClient,
+    rideId: string,
+  ): Promise<void> {
+    await tx.$queryRaw<Array<{ id: string }>>(
+      Prisma.sql`SELECT "id" FROM "Ride" WHERE "id" = ${rideId} FOR UPDATE`,
+    );
+  }
+
+  private async lockDriverProfileForUpdate(
+    tx: Prisma.TransactionClient,
+    driverId: string,
+  ): Promise<void> {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>(
+      Prisma.sql`SELECT "id" FROM "DriverProfile" WHERE "id" = ${driverId} FOR UPDATE`,
+    );
+
+    if (rows.length !== 1) {
+      throw new NotFoundException('ملف السائق غير موجود.');
+    }
+  }
+
+  private async lockDriverVehiclesForShare(
+    tx: Prisma.TransactionClient,
+    driverId: string,
+  ): Promise<void> {
+    await tx.$queryRaw<Array<{ id: string }>>(
+      Prisma.sql`SELECT "id" FROM "Vehicle" WHERE "driverId" = ${driverId} ORDER BY "id" FOR SHARE`,
+    );
+  }
+
+  private async lockCommissionReservationForUpdate(
+    tx: Prisma.TransactionClient,
+    rideId: string,
+  ): Promise<void> {
+    await tx.$queryRaw<Array<{ id: string }>>(
+      Prisma.sql`SELECT "id" FROM "CommissionReservation" WHERE "rideId" = ${rideId} FOR UPDATE`,
     );
   }
 
@@ -160,16 +221,20 @@ export class RidesService {
       return;
     }
 
-    const reservedAfter = options.reservedBefore.add(options.amount);
-
-    await tx.driverProfile.update({
+    const updatedDriver = await tx.driverProfile.update({
       where: { id: options.driverId },
       data: {
         reservedCommission: {
           increment: options.amount,
         },
       },
+      select: {
+        walletBalance: true,
+        reservedCommission: true,
+      },
     });
+
+    const reservedAfter = updatedDriver.reservedCommission;
 
     await tx.commissionReservation.create({
       data: {
@@ -187,7 +252,7 @@ export class RidesService {
         type: CommissionLedgerType.RESERVATION_CREATED,
         amount: options.amount,
         reservedAfter,
-        walletBalanceAfter: options.walletBalance,
+        walletBalanceAfter: updatedDriver.walletBalance,
         note: `حجز العمولة التقديرية للرحلة ${options.rideId}`,
       },
     });
@@ -203,6 +268,9 @@ export class RidesService {
     driverId: string,
     now: Date,
   ): Promise<void> {
+    await this.lockDriverProfileForUpdate(tx, driverId);
+    await this.lockCommissionReservationForUpdate(tx, rideId);
+
     const reservation = await tx.commissionReservation.findUnique({
       where: { rideId },
     });
@@ -257,16 +325,20 @@ export class RidesService {
       );
     }
 
-    const reservedAfter = reservedBefore.sub(reservation.amount);
-
-    await tx.driverProfile.update({
+    const updatedDriver = await tx.driverProfile.update({
       where: { id: driverId },
       data: {
         reservedCommission: {
           decrement: reservation.amount,
         },
       },
+      select: {
+        walletBalance: true,
+        reservedCommission: true,
+      },
     });
+
+    const reservedAfter = updatedDriver.reservedCommission;
 
     await tx.commissionLedger.create({
       data: {
@@ -275,7 +347,7 @@ export class RidesService {
         type: CommissionLedgerType.RESERVATION_RELEASED,
         amount: reservation.amount,
         reservedAfter,
-        walletBalanceAfter: driver.walletBalance,
+        walletBalanceAfter: updatedDriver.walletBalance,
         note: `تحرير حجز العمولة بسبب إلغاء الرحلة ${rideId}`,
       },
     });
@@ -458,7 +530,13 @@ export class RidesService {
         return ride;
       });
     } catch (error) {
-      if (this.isPrismaUniqueConstraintError(error)) {
+      if (
+        this.isPrismaUniqueConstraintErrorFor(error, [
+          'riderId',
+          'active_rider',
+          'one_active_per_rider',
+        ])
+      ) {
         throw new ConflictException(
           'لديك رحلة نشطة بالفعل ولا يمكنك طلب رحلة أخرى.',
         );
@@ -475,6 +553,7 @@ export class RidesService {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
+        await this.lockRideForUpdate(tx, rideId);
         const ride = await tx.ride.findUnique({
           where: { id: rideId },
         });
@@ -515,6 +594,37 @@ export class RidesService {
           );
         }
 
+        const driverIdentity = await tx.user.findUnique({
+          where: { id: driverUserId },
+          select: {
+            id: true,
+            status: true,
+            driverProfile: {
+              select: { id: true },
+            },
+          },
+        });
+
+        if (
+          !driverIdentity ||
+          driverIdentity.status !== UserStatus.ACTIVE ||
+          !driverIdentity.driverProfile
+        ) {
+          throw new ForbiddenException(
+            'يجب أن يكون حساب السائق معتمداً ونشطاً لقبول الرحلات.',
+          );
+        }
+
+        await this.lockDriverProfileForUpdate(
+          tx,
+          driverIdentity.driverProfile.id,
+        );
+        await this.lockDriverVehiclesForShare(
+          tx,
+          driverIdentity.driverProfile.id,
+        );
+
+        // إعادة القراءة بعد الأقفال حتى لا نعتمد على حالة اتصال أو مركبة قديمة.
         const driverUser = await tx.user.findUnique({
           where: { id: driverUserId },
           include: {
@@ -579,9 +689,13 @@ export class RidesService {
           );
         }
 
-        const reservedBefore = new Prisma.Decimal(
-          driver.reservedCommission ?? 0,
-        );
+        // حد الائتمان يراقب الرصيد الفعلي فقط.
+        // يسمح بإكمال الرحلة حتى لو تجاوز الخصم اللاحق الحد.
+        if (driver.walletBalance.lessThan(creditLimit)) {
+          throw new ForbiddenException(
+            'تجاوز رصيدك حد الائتمان المسموح. يرجى تسوية جزء من المستحقات قبل قبول رحلة جديدة.',
+          );
+        }
 
         const estimatedCommission = new Prisma.Decimal(ride.estimatedFare)
           .mul(commissionPercent)
@@ -591,18 +705,6 @@ export class RidesService {
         if (estimatedCommission.lessThan(0)) {
           throw new ConflictException(
             'قيمة العمولة التقديرية غير صالحة.',
-          );
-        }
-
-        // الرصيد المتاح بعد الحجز الجديد.
-        // الحجز لا يخصم من walletBalance.
-        const availableAfterReservation = driver.walletBalance
-          .sub(reservedBefore)
-          .sub(estimatedCommission);
-
-        if (availableAfterReservation.lessThan(creditLimit)) {
-          throw new ForbiddenException(
-            'الرصيد المتاح بعد حجز العمولة سيتجاوز حد الائتمان المسموح.',
           );
         }
 
@@ -647,7 +749,9 @@ export class RidesService {
           rideId,
           driverId: driver.id,
           amount: estimatedCommission,
-          reservedBefore,
+          reservedBefore: new Prisma.Decimal(
+            driver.reservedCommission ?? 0,
+          ),
           walletBalance: driver.walletBalance,
         });
 
@@ -671,7 +775,14 @@ export class RidesService {
         });
       });
     } catch (error) {
-      if (this.isPrismaUniqueConstraintError(error)) {
+      if (
+        this.isPrismaUniqueConstraintErrorFor(error, [
+          'driverId',
+          'active_driver',
+          'one_active_per_driver',
+          'rideId',
+        ])
+      ) {
         throw new ConflictException(
           'لا يمكن قبول الرحلة؛ السائق أو الرحلة مرتبطان برحلة نشطة أخرى.',
         );
@@ -749,6 +860,7 @@ export class RidesService {
     }
 
     return this.prisma.$transaction(async (tx) => {
+      await this.lockRideForUpdate(tx, rideId);
       const ride = await this.getRideOrThrow(tx, rideId);
 
       const isRider = ride.riderId === userId;
@@ -837,6 +949,7 @@ export class RidesService {
    */
   async completeRide(driverUserId: string, rideId: string) {
     return this.prisma.$transaction(async (tx) => {
+      await this.lockRideForUpdate(tx, rideId);
       const ride = await this.getAssignedDriverOrThrow(
         tx,
         driverUserId,
@@ -888,6 +1001,9 @@ export class RidesService {
           'لا يوجد سائق مرتبط بهذه الرحلة لإتمام التسوية.',
         );
       }
+
+      await this.lockDriverProfileForUpdate(tx, ride.driverId);
+      await this.lockCommissionReservationForUpdate(tx, rideId);
 
       const driver = await tx.driverProfile.findUnique({
         where: { id: ride.driverId },
@@ -941,8 +1057,6 @@ export class RidesService {
         .toDecimalPlaces(2);
 
       const driverEarning = finalFare.sub(commissionAmount);
-      const walletBalanceAfter =
-        driver.walletBalance.sub(commissionAmount);
 
       const reservation = await tx.commissionReservation.findUnique({
         where: { rideId },
@@ -951,8 +1065,6 @@ export class RidesService {
       const reservedBefore = new Prisma.Decimal(
         driver.reservedCommission ?? 0,
       );
-
-      let reservedAfter = reservedBefore;
 
       if (
         reservation &&
@@ -963,8 +1075,6 @@ export class RidesService {
             'قيمة حجز العمولة لا تتطابق مع إجمالي الحجوزات لدى السائق.',
           );
         }
-
-        reservedAfter = reservedBefore.sub(reservation.amount);
       }
 
       const now = new Date();
@@ -1048,12 +1158,20 @@ export class RidesService {
         };
       }
 
-      if (Object.keys(driverUpdateData).length > 0) {
-        await tx.driverProfile.update({
-          where: { id: driver.id },
-          data: driverUpdateData,
-        });
-      }
+      const updatedDriver =
+        Object.keys(driverUpdateData).length > 0
+          ? await tx.driverProfile.update({
+              where: { id: driver.id },
+              data: driverUpdateData,
+              select: {
+                walletBalance: true,
+                reservedCommission: true,
+              },
+            })
+          : driver;
+
+      const walletBalanceAfter = updatedDriver.walletBalance;
+      const reservedAfter = updatedDriver.reservedCommission;
 
       // لا ننشئ حركة محفظة بقيمة صفر.
       if (commissionAmount.greaterThan(0)) {
