@@ -15,9 +15,7 @@ interface Tokens {
 }
 
 interface RouteContext {
-  params: Promise<{
-    documentId: string;
-  }>;
+  params: Promise<{ documentId: string }>;
 }
 
 async function refreshSession(
@@ -33,9 +31,7 @@ async function refreshSession(
     cache: "no-store",
   });
 
-  if (!response.ok) {
-    return null;
-  }
+  if (!response.ok) return null;
 
   const data: unknown = await response.json();
 
@@ -71,10 +67,7 @@ function clearCookies(response: NextResponse) {
   return response;
 }
 
-function setCookies(
-  response: NextResponse,
-  tokens: Tokens,
-) {
+function setCookies(response: NextResponse, tokens: Tokens) {
   const options = {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
@@ -82,39 +75,39 @@ function setCookies(
     path: "/",
   };
 
-  response.cookies.set(
-    ACCESS_COOKIE,
-    tokens.accessToken,
-    options,
-  );
-
-  response.cookies.set(
-    REFRESH_COOKIE,
-    tokens.refreshToken,
-    options,
-  );
+  response.cookies.set(ACCESS_COOKIE, tokens.accessToken, options);
+  response.cookies.set(REFRESH_COOKIE, tokens.refreshToken, options);
 }
 
-function errorResponse(
-  message: string,
-  status: number,
-) {
+function errorResponse(message: string, status: number) {
   return NextResponse.json(
     { message },
     {
       status,
-      headers: {
-        "Cache-Control": "private, no-store",
-      },
+      headers: { "Cache-Control": "private, no-store" },
     },
   );
+}
+
+function isSafeSameOriginGet(request: NextRequest): boolean {
+  const origin = request.headers.get("origin");
+
+  if (origin) {
+    try {
+      return new URL(origin).origin === request.nextUrl.origin;
+    } catch {
+      return false;
+    }
+  }
+
+  return request.headers.get("sec-fetch-site") === "same-origin";
 }
 
 export async function GET(
   request: NextRequest,
   context: RouteContext,
 ) {
-  if (!isSameOriginRequest(request)) {
+  if (!isSafeSameOriginGet(request)) {
     return errorResponse("طلب غير مصرح به", 403);
   }
 
@@ -128,13 +121,8 @@ export async function GET(
     return errorResponse("معرف المستند غير صالح", 400);
   }
 
-  const accessToken = request.cookies.get(
-    ACCESS_COOKIE,
-  )?.value;
-
-  const refreshToken = request.cookies.get(
-    REFRESH_COOKIE,
-  )?.value;
+  const accessToken = request.cookies.get(ACCESS_COOKIE)?.value;
+  const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
 
   if (!accessToken && !refreshToken) {
     return errorResponse("يجب تسجيل الدخول أولاً", 401);
@@ -149,10 +137,7 @@ export async function GET(
 
       if (!tokens) {
         return clearCookies(
-          errorResponse(
-            "انتهت الجلسة، سجّل الدخول من جديد",
-            401,
-          ),
+          errorResponse("انتهت الجلسة، سجّل الدخول من جديد", 401),
         );
       }
 
@@ -160,10 +145,7 @@ export async function GET(
     }
 
     if (!currentAccessToken) {
-      return errorResponse(
-        "تعذر التحقق من الجلسة",
-        401,
-      );
+      return errorResponse("تعذر التحقق من الجلسة", 401);
     }
 
     const fetchDocument = (token: string) =>
@@ -186,10 +168,7 @@ export async function GET(
 
       if (!tokens) {
         return clearCookies(
-          errorResponse(
-            "انتهت الجلسة، سجّل الدخول من جديد",
-            401,
-          ),
+          errorResponse("انتهت الجلسة، سجّل الدخول من جديد", 401),
         );
       }
 
@@ -198,10 +177,7 @@ export async function GET(
 
     if (response.status === 401) {
       return clearCookies(
-        errorResponse(
-          "انتهت الجلسة، سجّل الدخول من جديد",
-          401,
-        ),
+        errorResponse("انتهت الجلسة، سجّل الدخول من جديد", 401),
       );
     }
 
@@ -220,16 +196,18 @@ export async function GET(
         status,
       );
 
-      if (tokens) {
-        setCookies(result, tokens);
-      }
+      if (tokens) setCookies(result, tokens);
 
       return result;
     }
 
     const contentType =
-      response.headers.get("content-type") ??
-      "application/octet-stream";
+      response.headers.get("content-type") ?? "application/octet-stream";
+
+    const normalizedType = contentType
+      .split(";")[0]
+      .trim()
+      .toLowerCase();
 
     const allowedTypes = [
       "application/pdf",
@@ -238,16 +216,8 @@ export async function GET(
       "image/webp",
     ];
 
-    const normalizedType = contentType
-      .split(";")[0]
-      .trim()
-      .toLowerCase();
-
     if (!allowedTypes.includes(normalizedType)) {
-      return errorResponse(
-        "نوع الملف غير مدعوم للعرض",
-        415,
-      );
+      return errorResponse("نوع الملف غير مدعوم للعرض", 415);
     }
 
     const body = await response.arrayBuffer();
@@ -262,15 +232,10 @@ export async function GET(
       },
     });
 
-    if (tokens) {
-      setCookies(result, tokens);
-    }
+    if (tokens) setCookies(result, tokens);
 
     return result;
   } catch {
-    return errorResponse(
-      "تعذر الاتصال بالخادم",
-      500,
-    );
+    return errorResponse("تعذر الاتصال بالخادم", 500);
   }
 }
