@@ -1,13 +1,14 @@
-
 import {
   Body,
   Controller,
   ForbiddenException,
   Get,
+  Header,
   Param,
   Patch,
   Post,
   Req,
+  StreamableFile,
   UseGuards,
   UsePipes,
   ValidationPipe,
@@ -23,6 +24,7 @@ import { ReviewDriverDocumentDto } from './dto/review-driver-document.dto';
 import { DecideDriverApplicationDto } from './dto/decide-driver-application.dto';
 import { CreateVehicleChangeRequestDto } from './dto/create-vehicle-change-request.dto';
 import { DecideVehicleChangeRequestDto } from './dto/decide-vehicle-change-request.dto';
+import { AppwriteStorageService } from './appwrite-storage.service';
 import { DriverApplicationsService } from './driver-applications.service';
 
 interface AuthenticatedRequest {
@@ -44,6 +46,7 @@ interface AuthenticatedRequest {
 export class DriverApplicationsController {
   constructor(
     private readonly applications: DriverApplicationsService,
+    private readonly storage: AppwriteStorageService,
   ) {}
 
   @Post()
@@ -71,6 +74,50 @@ export class DriverApplicationsController {
 
     return this.applications.getApplicationsForAdmin(
       req.user.id,
+    );
+  }
+
+  @Get(':documentId/file')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async getDriverDocument(
+    @Req() req: AuthenticatedRequest,
+    @Param('documentId') documentId: string,
+  ): Promise<StreamableFile> {
+    if (req.user.role !== 'ADMIN') {
+      throw new ForbiddenException(
+        'هذه العملية متاحة للإدارة فقط',
+      );
+    }
+
+    const file = await this.storage.getDriverDocument(
+      documentId,
+      req.user.id,
+    );
+
+    const allowedTypes = [
+      'application/pdf',
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+    ];
+
+    const contentType = allowedTypes.includes(
+      file.contentType.split(';')[0].trim().toLowerCase(),
+    )
+      ? file.contentType
+      : 'application/octet-stream';
+
+    return new StreamableFile(
+      Buffer.from(file.body),
+      {
+        type: contentType,
+        disposition: allowedTypes.includes(
+          file.contentType.split(';')[0].trim().toLowerCase(),
+        )
+          ? 'inline'
+          : 'attachment',
+      },
     );
   }
 
