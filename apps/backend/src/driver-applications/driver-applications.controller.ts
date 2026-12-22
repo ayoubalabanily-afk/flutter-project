@@ -77,6 +77,22 @@ export class DriverApplicationsController {
     );
   }
 
+  // المسارات الثابتة تُعرّف قبل المسارات الديناميكية.
+  @Get('vehicle-change-requests/admin')
+  getVehicleChangeRequestsForAdmin(
+    @Req() req: AuthenticatedRequest,
+  ) {
+    if (req.user.role !== 'ADMIN') {
+      throw new ForbiddenException(
+        'هذه العملية متاحة للإدارة فقط',
+      );
+    }
+
+    return this.applications.getVehicleChangeRequestsForAdmin(
+      req.user.id,
+    );
+  }
+
   @Get(':documentId/file')
   @Header('Cache-Control', 'private, no-store')
   @Header('X-Content-Type-Options', 'nosniff')
@@ -177,21 +193,6 @@ export class DriverApplicationsController {
     @Req() req: AuthenticatedRequest,
   ) {
     return this.applications.getMyVehicleChangeRequests(
-      req.user.id,
-    );
-  }
-
-  @Get('vehicle-change-requests/admin')
-  getVehicleChangeRequestsForAdmin(
-    @Req() req: AuthenticatedRequest,
-  ) {
-    if (req.user.role !== 'ADMIN') {
-      throw new ForbiddenException(
-        'هذه العملية متاحة للإدارة فقط',
-      );
-    }
-
-    return this.applications.getVehicleChangeRequestsForAdmin(
       req.user.id,
     );
   }
