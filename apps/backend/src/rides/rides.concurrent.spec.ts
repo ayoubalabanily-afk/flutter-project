@@ -1,4 +1,3 @@
-
 import { ConflictException } from '@nestjs/common';
 import {
   DriverStatus,
@@ -242,7 +241,7 @@ describe('RidesService PostgreSQL concurrency integration', () => {
                     driverId: {
                       in: driverIds,
                     },
-                  },
+                  }
                 ]
               : []),
           ],
@@ -256,6 +255,22 @@ describe('RidesService PostgreSQL concurrency integration', () => {
 
       if (rideIds.length > 0) {
         await tx.walletTransaction.deleteMany({
+          where: {
+            rideId: {
+              in: rideIds,
+            },
+          },
+        });
+
+        await tx.commissionLedger.deleteMany({
+          where: {
+            rideId: {
+              in: rideIds,
+            },
+          },
+        });
+
+        await tx.commissionReservation.deleteMany({
           where: {
             rideId: {
               in: rideIds,
