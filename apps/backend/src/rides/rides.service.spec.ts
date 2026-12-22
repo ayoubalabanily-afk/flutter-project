@@ -1,4 +1,3 @@
-
 import {
   BadRequestException,
   ConflictException,
@@ -501,8 +500,10 @@ describe('RidesService', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('rejects a driver whose available balance after reservation is below the limit', async () => {
-      tx.ride.findUnique.mockResolvedValue(requestedRide);
+    it('allows a driver to accept a ride when current balance is above the credit limit, regardless of reserved commission', async () => {
+      configureEligibleDriver();
+
+      tx.ride.findUnique.mockResolvedValueOnce(requestedRide);
 
       tx.user.findUnique.mockResolvedValue({
         ...eligibleDriver,
@@ -513,15 +514,10 @@ describe('RidesService', () => {
         },
       });
 
-      tx.platformFinancialSettings.findUnique.mockResolvedValue({
-        driverCreditLimit: decimal(-30),
-      });
+      await service.acceptRide(driverUserId, rideId);
 
-      await expect(
-        service.acceptRide(driverUserId, rideId),
-      ).rejects.toThrow(ForbiddenException);
-
-      expect(tx.ride.updateMany).not.toHaveBeenCalled();
+      expect(tx.ride.updateMany).toHaveBeenCalled();
+      expect(tx.commissionReservation.create).toHaveBeenCalled();
     });
 
     it('allows a driver when available balance equals the credit limit', async () => {
