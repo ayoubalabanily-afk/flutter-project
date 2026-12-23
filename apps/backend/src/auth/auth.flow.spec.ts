@@ -1,4 +1,3 @@
-
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { AppModule } from '../app.module';
@@ -150,12 +149,15 @@ run('Auth flow (real database)', () => {
     })
       .overrideProvider(SmsService)
       .useValue({
-        sendOtp: async (_phone: string, code: string) => {
+        sendOtp: async (_phone: string): Promise<string> => {
+          const code = '123456';
           lastCode = code;
 
           if (smsShouldFail) {
             throw new Error('Simulated SMS failure');
           }
+
+          return code;
         },
       })
       .compile();
