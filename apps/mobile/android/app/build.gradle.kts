@@ -77,15 +77,17 @@ android {
     }
 
     buildTypes {
-        debug {
-            // Uses the standard Android debug signing configuration.
-        }
-
         release {
             if (releaseSigningConfigured) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
+    }
+}
+
+androidComponents {
+    beforeVariants(selector().withBuildType("debug")) {
+        enabled = false
     }
 }
 
