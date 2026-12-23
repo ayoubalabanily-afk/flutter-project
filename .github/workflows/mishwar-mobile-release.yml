@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build-release:
-    name: Build and Publish Android APK
+    name: Build and Publish Android Release APK
     runs-on: ubuntu-24.04
 
     steps:
@@ -69,17 +69,11 @@ jobs:
           KEYSTORE="$RUNNER_TEMP/mishwar-upload.jks"
           CSR="$RUNNER_TEMP/mishwar-signing-check.csr"
 
-          echo "Checking keystore password and alias..."
-
           keytool -list \
             -keystore "$KEYSTORE" \
             -storepass "$ANDROID_STORE_PASSWORD" \
             -alias mishwar-upload \
             > /dev/null
-
-          echo "Keystore password and alias are valid."
-
-          echo "Checking private key password..."
 
           keytool -certreq \
             -alias mishwar-upload \
@@ -91,7 +85,7 @@ jobs:
 
           rm -f "$CSR"
 
-          echo "Private key password is valid."
+          echo "Android signing credentials verified."
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -116,7 +110,7 @@ jobs:
         working-directory: apps/mobile
         run: flutter analyze --no-pub
 
-      - name: Build Release APK
+      - name: Build signed Release APK
         working-directory: apps/mobile
         env:
           MAPBOX_ACCESS_TOKEN: ${{ secrets.MAPBOX_ACCESS_TOKEN }}
@@ -130,9 +124,59 @@ jobs:
             --dart-define=API_BASE_URL=https://mishwar-backend-e569.onrender.com/api/v1 \
             --dart-define=MAPBOX_ACCESS_TOKEN="$MAPBOX_ACCESS_TOKEN"
 
-      - name: Verify APK exists
+      - name: Verify APK signature and certificate
+        env:
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
         run: |
-          test -s apps/mobile/build/app/outputs/flutter-apk/app-release.apk
+          set -euo pipefail
+
+          APK="apps/mobile/build/app/outputs/flutter-apk/app-release.apk"
+          KEYSTORE="$RUNNER_TEMP/mishwar-upload.jks"
+
+          test -s "$APK" || {
+            echo "Release APK was not generated."
+            exit 1
+          }
+
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" \
+            -type f -name apksigner | sort -V | tail -n 1)"
+
+          test -n "$APKSIGNER" || {
+            echo "Android apksigner was not found."
+            exit 1
+          }
+
+          SIGNATURE_REPORT="$RUNNER_TEMP/apk-signature-report.txt"
+
+          "$APKSIGNER" verify --verbose --print-certs "$APK" \
+            | tee "$SIGNATURE_REPORT"
+
+          EXPECTED_CERT="$(keytool -list -v \
+            -keystore "$KEYSTORE" \
+            -storepass "$ANDROID_STORE_PASSWORD" \
+            -alias mishwar-upload \
+            | awk '/SHA256:/{print $2; exit}' \
+            | tr -d ':' \
+            | tr '[:lower:]' '[:upper:]')"
+
+          ACTUAL_CERT="$(sed -n \
+            's/.*certificate SHA-256 digest: //p' \
+            "$SIGNATURE_REPORT" \
+            | head -n 1 \
+            | tr -d ':' \
+            | tr '[:lower:]' '[:upper:]')"
+
+          test -n "$EXPECTED_CERT" && test -n "$ACTUAL_CERT" || {
+            echo "Could not determine signing certificate."
+            exit 1
+          }
+
+          test "$EXPECTED_CERT" = "$ACTUAL_CERT" || {
+            echo "APK certificate does not match the approved release keystore."
+            exit 1
+          }
+
+          echo "APK signature and release certificate verified."
 
       - name: Publish APK to GitHub Release
         uses: softprops/action-gh-release@v2
