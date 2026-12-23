@@ -1,3 +1,4 @@
+
 import { ConflictException } from '@nestjs/common';
 import {
   DriverStatus,
@@ -13,6 +14,7 @@ import { randomInt } from 'node:crypto';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { PricingService } from './pricing.service';
+import { RouteDistanceService } from './route-distance.service';
 import { RidesService } from './rides.service';
 import { CreateRideDto } from './dto/create-ride.dto';
 
@@ -22,6 +24,7 @@ describe('RidesService PostgreSQL concurrency integration', () => {
   const prisma = new PrismaService();
 
   let pricingService: PricingService;
+  let routeDistanceService: RouteDistanceService;
   let ridesService: RidesService;
 
   const createdUserIds: string[] = [];
@@ -139,7 +142,16 @@ describe('RidesService PostgreSQL concurrency integration', () => {
     await prisma.$connect();
 
     pricingService = new PricingService(prisma);
-    ridesService = new RidesService(prisma, pricingService);
+
+    routeDistanceService = {
+      calculateRouteDistanceKm: jest.fn().mockResolvedValue(1.5),
+    } as unknown as RouteDistanceService;
+
+    ridesService = new RidesService(
+      prisma,
+      pricingService,
+      routeDistanceService,
+    );
 
     const existingFinancialSettings =
       await prisma.platformFinancialSettings.findUnique({
@@ -241,7 +253,7 @@ describe('RidesService PostgreSQL concurrency integration', () => {
                     driverId: {
                       in: driverIds,
                     },
-                  }
+                  },
                 ]
               : []),
           ],
