@@ -30,13 +30,6 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: '3.44.9'
-          cache: true
-
       - name: Prepare Android release signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -44,7 +37,7 @@ jobs:
           set +x
 
           test -n "$ANDROID_KEYSTORE_BASE64" || {
-            echo "Missing ANDROID_KEYSTORE_BASE64 secret."
+            echo "Missing ANDROID_KEYSTORE_BASE64."
             exit 1
           }
 
@@ -52,9 +45,60 @@ jobs:
             > "$RUNNER_TEMP/mishwar-upload.jks"
 
           test -s "$RUNNER_TEMP/mishwar-upload.jks" || {
-            echo "Android keystore file is empty."
+            echo "Keystore file is empty."
             exit 1
           }
+
+      - name: Verify Android signing credentials
+        env:
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set +x
+
+          test -n "$ANDROID_STORE_PASSWORD" || {
+            echo "Missing ANDROID_STORE_PASSWORD."
+            exit 1
+          }
+
+          test -n "$ANDROID_KEY_PASSWORD" || {
+            echo "Missing ANDROID_KEY_PASSWORD."
+            exit 1
+          }
+
+          KEYSTORE="$RUNNER_TEMP/mishwar-upload.jks"
+          CSR="$RUNNER_TEMP/mishwar-signing-check.csr"
+
+          echo "Checking keystore password and alias..."
+
+          keytool -list \
+            -keystore "$KEYSTORE" \
+            -storepass "$ANDROID_STORE_PASSWORD" \
+            -alias mishwar-upload \
+            > /dev/null
+
+          echo "Keystore password and alias are valid."
+
+          echo "Checking private key password..."
+
+          keytool -certreq \
+            -alias mishwar-upload \
+            -keystore "$KEYSTORE" \
+            -storepass "$ANDROID_STORE_PASSWORD" \
+            -keypass "$ANDROID_KEY_PASSWORD" \
+            -file "$CSR" \
+            > /dev/null
+
+          rm -f "$CSR"
+
+          echo "Private key password is valid."
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.44.9'
+          cache: true
 
       - name: Enable Gradle wrapper
         working-directory: apps/mobile
