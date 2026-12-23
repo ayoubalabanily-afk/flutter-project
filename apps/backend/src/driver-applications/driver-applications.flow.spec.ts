@@ -1,4 +1,3 @@
-
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { UserRole, UserStatus } from '@prisma/client';
@@ -212,8 +211,10 @@ describe('Driver applications flow (real database)', () => {
     })
       .overrideProvider(SmsService)
       .useValue({
-        sendOtp: async (phone: string, code: string) => {
+        sendOtp: async (phone: string): Promise<string> => {
+          const code = '123456';
           codes.set(phone, code);
+          return code;
         },
       })
       .compile();
