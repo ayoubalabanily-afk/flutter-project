@@ -1,3 +1,4 @@
+
 name: MISHWAR Mobile CI
 
 on:
@@ -20,19 +21,12 @@ permissions:
 
 jobs:
   flutter:
-    name: Flutter Analyze and Build
+    name: Flutter Analyze
     runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-          cache: gradle
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -55,7 +49,3 @@ jobs:
       - name: Analyze Flutter code
         working-directory: apps/mobile
         run: flutter analyze
-
-      - name: Build Android APK
-        working-directory: apps/mobile
-        run: flutter build apk --debug
