@@ -90,8 +90,8 @@ kotlin {
 }
 
 androidComponents {
-    beforeVariants(selector().withBuildType("debug")) {
-        enable = false
+    beforeVariants(selector().withBuildType("debug")) { variantBuilder ->
+        variantBuilder.enable = false
     }
 }
 
