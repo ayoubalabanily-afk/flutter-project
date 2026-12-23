@@ -57,5 +57,5 @@ WORKDIR /app/apps/backend
 
 EXPOSE 3000
 
-# Resolve the failed migration, deploy corrected migrations, then start the API
-CMD ["sh", "-c", "./node_modules/.bin/prisma migrate resolve --rolled-back 20261223000000_add_outbox_event && ./node_modules/.bin/prisma migrate deploy && exec node dist/main"]
+# Apply database migrations before starting the API
+CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && exec node dist/main"]
