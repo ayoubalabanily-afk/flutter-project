@@ -1,22 +1,90 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  InternalServerErrorException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+
+interface ResalaPinResponse {
+  pin?: string | number;
+}
 
 @Injectable()
 export class SmsService {
-  private readonly logger = new Logger(SmsService.name);
-
   constructor(private readonly config: ConfigService) {}
 
-  async sendOtp(phone: string, code: string): Promise<void> {
-    const provider = this.config.get<string>('SMS_PROVIDER', 'console');
+  async sendOtp(phone: string): Promise<string> {
+    const apiKey = this.config.get<string>('RESALA_API_KEY');
 
-    if (provider === 'console') {
-      // للتطوير فقط: يطبع الرمز في السجل بدل إرساله
-      this.logger.warn(`[DEV] OTP for ${phone}: ${code}`);
-      return;
+    if (!apiKey) {
+      throw new InternalServerErrorException(
+        'SMS provider is not configured',
+      );
     }
 
-    // لاحقاً: ربط مزود حقيقي (Twilio أو مزود محلي يدعم +218)
-    throw new Error(`SMS provider "${provider}" is not implemented yet`);
+    if (!/^\+2189\d{8}$/.test(phone)) {
+      throw new InternalServerErrorException(
+        'Invalid phone number format',
+      );
+    }
+
+    const serviceName = this.config.get<string>(
+      'RESALA_SERVICE_NAME',
+      'MISHWAR',
+    );
+
+    const testMode =
+      this.config.get<string>('RESALA_TEST_MODE', 'true') ===
+      'true';
+
+    const query = new URLSearchParams({
+      service_name: serviceName,
+      len: '6',
+    });
+
+    if (testMode) {
+      query.set('test', '');
+    }
+
+    const url =
+      `https://dev.resala.ly/api/v1/pins?${query.toString()}`;
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          phone: phone.replace(/^\+/, ''),
+        }),
+        signal: controller.signal,
+      });
+
+      if (response.status !== 201) {
+        throw new Error('Resala request failed');
+      }
+
+      const data =
+        (await response.json()) as ResalaPinResponse;
+
+      const pin = String(data.pin ?? '');
+
+      if (!/^\d{6}$/.test(pin)) {
+        throw new Error('Invalid Resala OTP response');
+      }
+
+      return pin;
+    } catch {
+      throw new InternalServerErrorException(
+        'تعذر إرسال رمز التحقق، حاول لاحقاً',
+      );
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 }
