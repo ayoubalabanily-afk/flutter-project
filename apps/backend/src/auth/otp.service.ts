@@ -1,4 +1,3 @@
-
 import {
   BadRequestException,
   HttpException,
@@ -73,13 +72,14 @@ export class OtpService {
   ): Promise<{ expiresInSeconds: number }> {
     const { ttl, maxPerHour } = this.getOtpConfig();
 
-    const result = await this.prisma.$transaction(
+    // حجز طلب OTP وإبطال الرموز السابقة تحت قفل الهاتف.
+    // نضع قيمة مؤقتة مشفرة إلى حين استلام رمز Resala.
+    const reservation = await this.prisma.$transaction(
       async (tx) => {
         await this.lockPhone(tx, phone);
 
         const now = new Date();
 
-        // حد الطلبات خلال الساعة الأخيرة.
         const lastHour = await tx.otpCode.count({
           where: {
             phone,
@@ -96,7 +96,6 @@ export class OtpService {
           );
         }
 
-        // مهلة إعادة الإرسال.
         const last = await tx.otpCode.findFirst({
           where: { phone },
           orderBy: { createdAt: 'desc' },
@@ -113,14 +112,15 @@ export class OtpService {
           );
         }
 
-        // إنشاء رمز آمن من 6 أرقام.
-        const code = String(
+        const placeholder = String(
           randomInt(0, 1_000_000),
         ).padStart(6, '0');
 
-        const codeHash = await bcrypt.hash(code, 10);
+        const placeholderHash = await bcrypt.hash(
+          placeholder,
+          10,
+        );
 
-        // إبطال الرموز السابقة غير المستخدمة.
         await tx.otpCode.updateMany({
           where: {
             phone,
@@ -131,29 +131,50 @@ export class OtpService {
           },
         });
 
-        // إنشاء الرمز الجديد.
         const record = await tx.otpCode.create({
           data: {
             phone,
-            codeHash,
+            codeHash: placeholderHash,
             expiresAt: new Date(
               now.getTime() + ttl * 1000,
             ),
           },
         });
 
-        return { record, code };
+        return { record, expiresAt: record.expiresAt };
       },
     );
 
-    // إرسال SMS خارج معاملة قاعدة البيانات.
+    // طلب الرمز من Resala خارج معاملة قاعدة البيانات.
     try {
-      await this.sms.sendOtp(phone, result.code);
+      const providerCode = await this.sms.sendOtp(phone);
+
+      const providerCodeHash = await bcrypt.hash(
+        providerCode,
+        10,
+      );
+
+      // لا نعتمد الرمز إلا إذا كان السجل ما زال صالحاً وغير مستهلك.
+      const updated = await this.prisma.otpCode.updateMany({
+        where: {
+          id: reservation.record.id,
+          phone,
+          usedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+        data: {
+          codeHash: providerCodeHash,
+        },
+      });
+
+      if (updated.count !== 1) {
+        throw new Error('OTP reservation is no longer valid');
+      }
     } catch {
-      // إبطال الرمز إذا فشل الإرسال.
+      // إبطال الرمز المحجوز إذا فشل الإرسال أو الحفظ.
       await this.prisma.otpCode.updateMany({
         where: {
-          id: result.record.id,
+          id: reservation.record.id,
           usedAt: null,
         },
         data: {
@@ -181,7 +202,6 @@ export class OtpService {
 
     const result = await this.prisma.$transaction(
       async (tx) => {
-        // منع تنفيذ عمليات التحقق المتزامنة للهاتف نفسه.
         await this.lockPhone(tx, phone);
 
         const now = new Date();
@@ -215,8 +235,6 @@ export class OtpService {
         );
 
         if (!isCorrect) {
-          // تُحفظ الزيادة لأننا نعيد النتيجة
-          // بدلاً من رمي الخطأ داخل المعاملة.
           await tx.otpCode.update({
             where: { id: record.id },
             data: {
@@ -230,7 +248,6 @@ export class OtpService {
           };
         }
 
-        // استهلاك الرمز مرة واحدة فقط.
         const consumed = await tx.otpCode.updateMany({
           where: {
             id: record.id,
@@ -254,7 +271,6 @@ export class OtpService {
       },
     );
 
-    // معالجة الأخطاء بعد انتهاء المعاملة.
     if (result.success) {
       return;
     }
