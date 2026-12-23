@@ -32,44 +32,38 @@ android {
 
     val releaseKeystorePath =
         System.getenv("ANDROID_KEYSTORE_PATH")
+            ?: error("Missing ANDROID_KEYSTORE_PATH")
 
     val releaseKeyAlias =
         System.getenv("ANDROID_KEY_ALIAS")
+            ?: error("Missing ANDROID_KEY_ALIAS")
 
     val releaseKeyPassword =
         System.getenv("ANDROID_KEY_PASSWORD")
+            ?: error("Missing ANDROID_KEY_PASSWORD")
 
     val releaseStorePassword =
         System.getenv("ANDROID_STORE_PASSWORD")
+            ?: error("Missing ANDROID_STORE_PASSWORD")
 
-    val releaseKeystoreFile =
-        releaseKeystorePath?.let { file(it) }
+    val releaseKeystoreFile = file(releaseKeystorePath)
 
-    val hasReleaseSigning =
-        releaseKeystoreFile != null &&
-        releaseKeystoreFile.exists() &&
-        !releaseKeyAlias.isNullOrBlank() &&
-        !releaseKeyPassword.isNullOrBlank() &&
-        !releaseStorePassword.isNullOrBlank()
+    require(releaseKeystoreFile.exists()) {
+        "Android release keystore file was not found."
+    }
 
-    if (hasReleaseSigning) {
-        signingConfigs {
-            create("release") {
-                storeFile = releaseKeystoreFile
-                keyAlias = releaseKeyAlias
-                keyPassword = releaseKeyPassword
-                storePassword = releaseStorePassword
-            }
+    signingConfigs {
+        create("release") {
+            storeFile = releaseKeystoreFile
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
+            storePassword = releaseStorePassword
         }
     }
 
     buildTypes {
         release {
-            signingConfig = if (hasReleaseSigning) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }
