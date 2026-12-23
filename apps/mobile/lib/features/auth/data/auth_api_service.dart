@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import '../../../../core/config/app_config.dart';
+import '../../../core/config/app_config.dart';
 
 class AuthApiService {
   AuthApiService({http.Client? client})
