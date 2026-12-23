@@ -30,7 +30,7 @@ val validateReleaseSigning = tasks.register("validateReleaseSigning") {
             "Missing ANDROID_STORE_PASSWORD."
         }
 
-        val keystore = file(releaseKeystorePath!!)
+        val keystore = file(releaseKeystorePath)
 
         require(keystore.exists() && keystore.isFile) {
             "Android release keystore file was not found."
@@ -51,10 +51,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
     }
 
     defaultConfig {
@@ -85,9 +81,17 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget.set(
+            org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+        )
+    }
+}
+
 androidComponents {
     beforeVariants(selector().withBuildType("debug")) {
-        enabled = false
+        enable = false
     }
 }
 
