@@ -19,12 +19,14 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateRideDto } from './dto/create-ride.dto';
 import { PricingService } from './pricing.service';
+import { RouteDistanceService } from './route-distance.service';
 import { RidesService } from './rides.service';
 
 describe('RidesService', () => {
   let service: RidesService;
   let prisma: jest.Mocked<PrismaService>;
   let pricingService: jest.Mocked<PricingService>;
+  let routeDistanceService: jest.Mocked<RouteDistanceService>;
   let tx: any;
 
   const riderId = 'rider-1';
@@ -151,7 +153,15 @@ describe('RidesService', () => {
       calculateFare: jest.fn(),
     } as unknown as jest.Mocked<PricingService>;
 
-    service = new RidesService(prisma, pricingService);
+    routeDistanceService = {
+      calculateRouteDistanceKm: jest.fn().mockResolvedValue(1.5),
+    } as unknown as jest.Mocked<RouteDistanceService>;
+
+    service = new RidesService(
+      prisma,
+      pricingService,
+      routeDistanceService,
+    );
 
     configureTransaction();
   });
@@ -181,7 +191,7 @@ describe('RidesService', () => {
       pricingService.calculateFare.mockResolvedValue({
         city: 'طرابلس',
         vehicleType: 'ECONOMY',
-        distanceKm: decimal(1),
+        distanceKm: decimal(1.5),
         perKm: decimal(2),
         minimumFare: decimal(5),
         estimatedFare: decimal(5),
@@ -201,12 +211,28 @@ describe('RidesService', () => {
 
       expect(result).toEqual(createdRide);
 
+      expect(
+        routeDistanceService.calculateRouteDistanceKm,
+      ).toHaveBeenCalledWith(
+        createRideDto.pickupLat,
+        createRideDto.pickupLng,
+        createRideDto.dropoffLat,
+        createRideDto.dropoffLng,
+      );
+
+      expect(pricingService.calculateFare).toHaveBeenCalledWith(
+        createRideDto.vehicleType,
+        1.5,
+      );
+
       expect(tx.ride.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
             riderId,
             status: RideStatus.REQUESTED,
             paymentMethod: PaymentMethod.CASH,
+            estimatedDistanceKm: 1.5,
+            estimatedFare: decimal(5),
             appliedPricePerKm: decimal(2),
             appliedMinimumFare: decimal(5),
             appliedCommissionPercent: decimal(10),
@@ -236,13 +262,19 @@ describe('RidesService', () => {
       ).rejects.toThrow(ForbiddenException);
 
       expect(pricingService.calculateFare).not.toHaveBeenCalled();
+
+      expect(
+        routeDistanceService.calculateRouteDistanceKm,
+      ).not.toHaveBeenCalled();
     });
 
-    it('rejects a very short ride', async () => {
+    it('rejects a very short route distance returned by Mapbox', async () => {
       (prisma.user.findUnique as jest.Mock).mockResolvedValue({
         id: riderId,
         status: UserStatus.ACTIVE,
       });
+
+      routeDistanceService.calculateRouteDistanceKm.mockResolvedValue(0.01);
 
       const shortRide = {
         ...createRideDto,
@@ -928,7 +960,7 @@ describe('RidesService', () => {
       });
     };
 
-    it('completes a cash ride and charges the actual commission once', async () => {
+    it('completes a cash ride and charges commission from the saved fixed fare once', async () => {
       configureCompletion();
 
       const result = await service.completeRide(
@@ -947,8 +979,7 @@ describe('RidesService', () => {
           },
           data: expect.objectContaining({
             status: RideStatus.COMPLETED,
-            actualDistanceKm: expect.any(Number),
-            finalFare: expect.any(Prisma.Decimal),
+            finalFare: decimal(5),
             commissionAmount: expect.any(Prisma.Decimal),
             driverEarning: expect.any(Prisma.Decimal),
           }),
@@ -990,6 +1021,7 @@ describe('RidesService', () => {
         expect.objectContaining({
           data: expect.objectContaining({
             rideId,
+            amount: decimal(5),
             method: PaymentMethod.CASH,
             status: PaymentStatus.PENDING,
           }),
@@ -1167,19 +1199,44 @@ describe('RidesService', () => {
       expect(tx.walletTransaction.create).not.toHaveBeenCalled();
     });
 
-    it('rejects completion when pricing snapshots are incomplete', async () => {
+    it('uses the saved estimated fare even when distance and pricing snapshots differ', async () => {
+      configureCompletion();
+
+      const fixedFare = decimal(17.25);
+
       tx.ride.findUnique.mockResolvedValue(
         createAssignedRide({
           status: RideStatus.IN_PROGRESS,
-          appliedPricePerKm: null,
+          estimatedDistanceKm: decimal(100),
+          estimatedFare: fixedFare,
+          appliedPricePerKm: decimal(999),
+          appliedMinimumFare: decimal(999),
+          appliedCommissionPercent: decimal(10),
         }),
       );
 
-      await expect(
-        service.completeRide(driverUserId, rideId),
-      ).rejects.toThrow(ConflictException);
+      tx.driverProfile.findUnique.mockResolvedValue({
+        id: driverProfileId,
+        walletBalance: decimal(50),
+        reservedCommission: decimal(0),
+      });
 
-      expect(tx.driverProfile.update).not.toHaveBeenCalled();
+      await service.completeRide(driverUserId, rideId);
+
+      const rideUpdate = tx.ride.updateMany.mock.calls[0][0];
+
+      expect(rideUpdate.data.finalFare).toEqual(fixedFare);
+      expect(rideUpdate.data).not.toHaveProperty('actualDistanceKm');
+      expect(rideUpdate.data.commissionAmount).toEqual(decimal(1.73));
+      expect(rideUpdate.data.driverEarning).toEqual(decimal(15.52));
+
+      expect(tx.payment.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            amount: fixedFare,
+          }),
+        }),
+      );
     });
 
     it('rejects an invalid saved commission percentage', async () => {
