@@ -1,17 +1,11 @@
 BEGIN;
 
-DO $$
-BEGIN
-    CREATE TYPE "OutboxEventStatus" AS ENUM (
-        'PENDING',
-        'PROCESSING',
-        'PROCESSED',
-        'FAILED'
-    );
-EXCEPTION
-    WHEN duplicate_object THEN NULL;
-END
-$$;
+CREATE TYPE "OutboxEventStatus" AS ENUM (
+    'PENDING',
+    'PROCESSING',
+    'PROCESSED',
+    'FAILED'
+);
 
 CREATE TABLE "OutboxEvent" (
     "id" TEXT NOT NULL,
