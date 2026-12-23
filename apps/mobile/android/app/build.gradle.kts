@@ -30,9 +30,46 @@ android {
         versionName = flutter.versionName
     }
 
+    val releaseKeystorePath =
+        System.getenv("ANDROID_KEYSTORE_PATH")
+
+    val releaseKeyAlias =
+        System.getenv("ANDROID_KEY_ALIAS")
+
+    val releaseKeyPassword =
+        System.getenv("ANDROID_KEY_PASSWORD")
+
+    val releaseStorePassword =
+        System.getenv("ANDROID_STORE_PASSWORD")
+
+    val releaseKeystoreFile =
+        releaseKeystorePath?.let { file(it) }
+
+    val hasReleaseSigning =
+        releaseKeystoreFile != null &&
+        releaseKeystoreFile.exists() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank() &&
+        !releaseStorePassword.isNullOrBlank()
+
+    if (hasReleaseSigning) {
+        signingConfigs {
+            create("release") {
+                storeFile = releaseKeystoreFile
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                storePassword = releaseStorePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }
