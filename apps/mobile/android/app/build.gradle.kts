@@ -38,10 +38,6 @@ android {
         System.getenv("ANDROID_KEY_ALIAS")
             ?: error("Missing ANDROID_KEY_ALIAS")
 
-    val releaseKeyPassword =
-        System.getenv("ANDROID_KEY_PASSWORD")
-            ?: error("Missing ANDROID_KEY_PASSWORD")
-
     val releaseStorePassword =
         System.getenv("ANDROID_STORE_PASSWORD")
             ?: error("Missing ANDROID_STORE_PASSWORD")
@@ -56,8 +52,8 @@ android {
         create("release") {
             storeFile = releaseKeystoreFile
             keyAlias = releaseKeyAlias
-            keyPassword = releaseKeyPassword
             storePassword = releaseStorePassword
+            keyPassword = releaseStorePassword
         }
     }
 
