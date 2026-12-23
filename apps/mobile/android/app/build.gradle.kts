@@ -1,5 +1,3 @@
-import java.io.File
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -15,12 +13,34 @@ val releaseSigningConfigured =
     !releaseKeyAlias.isNullOrBlank() &&
     !releaseStorePassword.isNullOrBlank()
 
-val releaseKeystoreFile: File? =
-    if (releaseSigningConfigured) {
-        file(releaseKeystorePath!!)
-    } else {
-        null
+val validateReleaseSigning = tasks.register("validateReleaseSigning") {
+    group = "verification"
+    description = "Validates Android release signing credentials."
+
+    doLast {
+        require(!releaseKeystorePath.isNullOrBlank()) {
+            "Missing ANDROID_KEYSTORE_PATH."
+        }
+
+        require(!releaseKeyAlias.isNullOrBlank()) {
+            "Missing ANDROID_KEY_ALIAS."
+        }
+
+        require(!releaseStorePassword.isNullOrBlank()) {
+            "Missing ANDROID_STORE_PASSWORD."
+        }
+
+        val keystore = file(releaseKeystorePath!!)
+
+        require(keystore.exists() && keystore.isFile) {
+            "Android release keystore file was not found."
+        }
+
+        require(keystore.length() > 0) {
+            "Android release keystore file is empty."
+        }
     }
+}
 
 android {
     namespace = "com.mishwar.mobile"
@@ -48,13 +68,7 @@ android {
     signingConfigs {
         if (releaseSigningConfigured) {
             create("release") {
-                requireNotNull(releaseKeystoreFile).let {
-                    require(it.exists()) {
-                        "Android release keystore file was not found."
-                    }
-                    storeFile = it
-                }
-
+                storeFile = file(releaseKeystorePath!!)
                 keyAlias = releaseKeyAlias
                 storePassword = releaseStorePassword
                 keyPassword = releaseStorePassword
@@ -64,19 +78,20 @@ android {
 
     buildTypes {
         debug {
-            // Standard Android debug signing.
+            // Uses the standard Android debug signing configuration.
         }
 
         release {
-            if (!releaseSigningConfigured) {
-                error(
-                    "Release signing is not configured. " +
-                    "Provide the Android release signing secrets."
-                )
+            if (releaseSigningConfigured) {
+                signingConfig = signingConfigs.getByName("release")
             }
-
-            signingConfig = signingConfigs.getByName("release")
         }
+    }
+}
+
+tasks.configureEach {
+    if (name == "packageRelease" || name == "packageReleaseBundle") {
+        dependsOn(validateReleaseSigning)
     }
 }
 
