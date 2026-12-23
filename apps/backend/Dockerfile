@@ -1,4 +1,3 @@
-
 # ---------- Build Stage ----------
 FROM node:20-bookworm-slim AS builder
 
@@ -21,7 +20,7 @@ RUN pnpm install --frozen-lockfile
 # Copy backend source and Prisma schema
 COPY apps/backend ./apps/backend
 
-# Generate Prisma Client with the correct OpenSSL target
+# Generate Prisma Client
 RUN pnpm --filter backend prisma:generate
 
 # Build NestJS application
@@ -57,4 +56,5 @@ WORKDIR /app/apps/backend
 
 EXPOSE 3000
 
-CMD ["node", "dist/main"]
+# Apply database migrations before starting the API
+CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && exec node dist/main"]
