@@ -37,6 +37,15 @@ interface DriverApplication {
 type FilterStatus = "ALL" | "PENDING" | "APPROVED" | "REJECTED";
 type ReviewStatus = "APPROVED" | "REJECTED";
 
+const REQUIRED_DOCUMENT_TYPES = [
+  "DRIVER_LICENSE",
+  "NATIONAL_ID",
+  "VEHICLE_REGISTRATION",
+  "VEHICLE_INSURANCE",
+  "VEHICLE_PHOTO_EXTERIOR",
+  "VEHICLE_PHOTO_INTERIOR",
+];
+
 const statusLabels: Record<string, string> = {
   PENDING: "قيد المراجعة",
   APPROVED: "مقبول",
@@ -57,9 +66,7 @@ const documentLabels: Record<string, string> = {
 function formatDate(value: string) {
   const date = new Date(value);
 
-  if (Number.isNaN(date.getTime())) {
-    return "—";
-  }
+  if (Number.isNaN(date.getTime())) return "—";
 
   return new Intl.DateTimeFormat("ar-LY", {
     dateStyle: "medium",
@@ -97,7 +104,7 @@ async function fetchDriverApplications(): Promise<DriverApplication[]> {
 function getErrorMessage(error: unknown) {
   return error instanceof Error
     ? error.message
-    : "حدث خطأ أثناء تحميل البيانات";
+    : "حدث خطأ أثناء تنفيذ العملية";
 }
 
 function StatusBadge({ status }: { status: string }) {
@@ -142,34 +149,11 @@ export default function DriverApplicationsPage() {
   const [rejectingDocumentId, setRejectingDocumentId] = useState("");
   const [rejectionNote, setRejectionNote] = useState("");
 
-  useEffect(() => {
-    let active = true;
-
-    async function loadInitialApplications() {
-      try {
-        const data = await fetchDriverApplications();
-
-        if (active) {
-          setApplications(data);
-          setError("");
-        }
-      } catch (err) {
-        if (active) {
-          setError(getErrorMessage(err));
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void loadInitialApplications();
-
-    return () => {
-      active = false;
-    };
-  }, []);
+  const [decisionBusy, setDecisionBusy] = useState(false);
+  const [decisionError, setDecisionError] = useState("");
+  const [decisionSuccess, setDecisionSuccess] = useState("");
+  const [decisionRejecting, setDecisionRejecting] = useState(false);
+  const [decisionRejectionReason, setDecisionRejectionReason] = useState("");
 
   const loadApplications = useCallback(async () => {
     setLoading(true);
@@ -179,19 +163,20 @@ export default function DriverApplicationsPage() {
       const data = await fetchDriverApplications();
       setApplications(data);
 
-      if (selected) {
-        const updatedSelected = data.find(
-          (item) => item.id === selected.id,
-        );
-
-        setSelected(updatedSelected ?? null);
-      }
+      setSelected((current) => {
+        if (!current) return null;
+        return data.find((item) => item.id === current.id) ?? null;
+      });
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, [selected]);
+  }, []);
+
+  useEffect(() => {
+    void loadApplications();
+  }, [loadApplications]);
 
   const counts = useMemo(
     () => ({
@@ -207,8 +192,7 @@ export default function DriverApplicationsPage() {
     const normalizedSearch = search.trim().toLowerCase();
 
     return applications.filter((item) => {
-      const matchesStatus =
-        filter === "ALL" || item.status === filter;
+      const matchesStatus = filter === "ALL" || item.status === filter;
 
       const name = item.driver?.user?.fullName ?? "";
       const phone = item.driver?.user?.phone ?? "";
@@ -234,9 +218,7 @@ export default function DriverApplicationsPage() {
       const updateApplication = (
         application: DriverApplication,
       ): DriverApplication => {
-        if (application.id !== applicationId) {
-          return application;
-        }
+        if (application.id !== applicationId) return application;
 
         return {
           ...application,
@@ -252,10 +234,7 @@ export default function DriverApplicationsPage() {
         };
       };
 
-      setApplications((current) =>
-        current.map(updateApplication),
-      );
-
+      setApplications((current) => current.map(updateApplication));
       setSelected((current) =>
         current ? updateApplication(current) : current,
       );
@@ -269,13 +248,13 @@ export default function DriverApplicationsPage() {
       status: ReviewStatus,
       note?: string,
     ) => {
-      if (!selected) {
-        return;
-      }
+      if (!selected) return;
 
       setReviewBusyDocumentId(documentId);
       setReviewError("");
       setReviewSuccess("");
+      setDecisionError("");
+      setDecisionSuccess("");
 
       try {
         const response = await fetch(
@@ -308,15 +287,11 @@ export default function DriverApplicationsPage() {
           throw new Error(message);
         }
 
-        updateDocumentStatus(
-          selected.id,
-          documentId,
-          status,
-          note,
-        );
+        updateDocumentStatus(selected.id, documentId, status, note);
 
         setRejectingDocumentId("");
         setRejectionNote("");
+
         setReviewSuccess(
           status === "APPROVED"
             ? "تم اعتماد المستند بنجاح."
@@ -329,6 +304,132 @@ export default function DriverApplicationsPage() {
       }
     },
     [selected, updateDocumentStatus],
+  );
+
+  const requiredDocuments = selected
+    ? REQUIRED_DOCUMENT_TYPES.map((type) => ({
+        type,
+        document: selected.documents.find((item) => item.type === type),
+      }))
+    : [];
+
+  const pendingRequiredDocuments = requiredDocuments.filter(
+    (item) => !item.document || item.document.status === "PENDING",
+  );
+
+  const unapprovedRequiredDocuments = requiredDocuments.filter(
+    (item) => !item.document || item.document.status !== "APPROVED",
+  );
+
+  const canMakeFinalDecision =
+    Boolean(selected) &&
+    selected?.status === "PENDING" &&
+    pendingRequiredDocuments.length === 0 &&
+    !decisionBusy &&
+    !reviewBusyDocumentId;
+
+  const canApprove =
+    canMakeFinalDecision &&
+    unapprovedRequiredDocuments.length === 0;
+
+  const submitFinalDecision = useCallback(
+    async (status: "APPROVED" | "REJECTED") => {
+      if (!selected || !canMakeFinalDecision) return;
+
+      const reason = decisionRejectionReason.trim();
+
+      if (status === "REJECTED" && !reason) {
+        setDecisionError("يجب كتابة سبب رفض طلب الانضمام.");
+        return;
+      }
+
+      if (
+        status === "APPROVED" &&
+        unapprovedRequiredDocuments.length > 0
+      ) {
+        setDecisionError("لا يمكن قبول الطلب قبل اعتماد جميع المستندات المطلوبة.");
+        return;
+      }
+
+      const confirmed = window.confirm(
+        status === "APPROVED"
+          ? "هل أنت متأكد من قبول طلب انضمام هذا السائق؟"
+          : "هل أنت متأكد من رفض طلب انضمام هذا السائق؟",
+      );
+
+      if (!confirmed) return;
+
+      setDecisionBusy(true);
+      setDecisionError("");
+      setDecisionSuccess("");
+
+      try {
+        const response = await fetch(
+          `/api/admin/driver-applications/${encodeURIComponent(selected.id)}/decision`,
+          {
+            method: "PATCH",
+            credentials: "same-origin",
+            headers: {
+              Accept: "application/json",
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              status,
+              ...(status === "REJECTED"
+                ? { rejectionReason: reason }
+                : {}),
+            }),
+            cache: "no-store",
+          },
+        );
+
+        const data: unknown = await response.json().catch(() => null);
+
+        if (!response.ok) {
+          const message =
+            typeof data === "object" &&
+            data !== null &&
+            "message" in data
+              ? String(data.message)
+              : "تعذر تنفيذ القرار النهائي";
+
+          throw new Error(message);
+        }
+
+        const updatedApplication: DriverApplication = {
+          ...selected,
+          status,
+          reviewedAt: new Date().toISOString(),
+          rejectionReason: status === "REJECTED" ? reason : null,
+        };
+
+        setApplications((current) =>
+          current.map((item) =>
+            item.id === selected.id ? updatedApplication : item,
+          ),
+        );
+
+        setSelected(updatedApplication);
+        setDecisionRejecting(false);
+        setDecisionRejectionReason("");
+
+        setDecisionSuccess(
+          status === "APPROVED"
+            ? "تم قبول طلب السائق بنجاح واعتماد ملفه."
+            : "تم رفض طلب انضمام السائق وتسجيل السبب.",
+        );
+      } catch (err) {
+        setDecisionError(getErrorMessage(err));
+      } finally {
+        setDecisionBusy(false);
+      }
+    },
+    [
+      selected,
+      canMakeFinalDecision,
+      decisionRejectionReason,
+      unapprovedRequiredDocuments.length,
+    ],
   );
 
   const cardStyle: React.CSSProperties = {
@@ -470,9 +571,7 @@ export default function DriverApplicationsPage() {
               marginBottom: 20,
             }}
           >
-            <h2 style={{ fontSize: 17, margin: 0 }}>
-              سجل الطلبات
-            </h2>
+            <h2 style={{ fontSize: 17, margin: 0 }}>سجل الطلبات</h2>
 
             <input
               type="search"
@@ -575,7 +674,14 @@ export default function DriverApplicationsPage() {
               >
                 <thead>
                   <tr style={{ background: "#f6f8fa", color: "#667783" }}>
-                    {["السائق", "الهاتف", "المركبة", "تاريخ التقديم", "الحالة", "التفاصيل"].map((heading) => (
+                    {[
+                      "السائق",
+                      "الهاتف",
+                      "المركبة",
+                      "تاريخ التقديم",
+                      "الحالة",
+                      "التفاصيل",
+                    ].map((heading) => (
                       <th
                         key={heading}
                         style={{
@@ -631,6 +737,10 @@ export default function DriverApplicationsPage() {
                             setReviewSuccess("");
                             setRejectingDocumentId("");
                             setRejectionNote("");
+                            setDecisionError("");
+                            setDecisionSuccess("");
+                            setDecisionRejecting(false);
+                            setDecisionRejectionReason("");
                           }}
                           style={{
                             ...buttonStyle,
@@ -652,9 +762,10 @@ export default function DriverApplicationsPage() {
         {selected && (
           <div
             onClick={() => {
-              if (!reviewBusyDocumentId) {
+              if (!reviewBusyDocumentId && !decisionBusy) {
                 setSelected(null);
                 setRejectingDocumentId("");
+                setDecisionRejecting(false);
               }
             }}
             style={{
@@ -698,7 +809,7 @@ export default function DriverApplicationsPage() {
 
                 <button
                   type="button"
-                  disabled={Boolean(reviewBusyDocumentId)}
+                  disabled={Boolean(reviewBusyDocumentId) || decisionBusy}
                   onClick={() => setSelected(null)}
                   style={buttonStyle}
                 >
@@ -781,7 +892,10 @@ export default function DriverApplicationsPage() {
                         <p
                           style={{
                             margin: 0,
-                            color: document.status === "REJECTED" ? "#b42318" : "#667783",
+                            color:
+                              document.status === "REJECTED"
+                                ? "#b42318"
+                                : "#667783",
                             fontSize: 12,
                             lineHeight: 1.7,
                           }}
@@ -794,7 +908,7 @@ export default function DriverApplicationsPage() {
                         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                           <button
                             type="button"
-                            disabled={Boolean(reviewBusyDocumentId)}
+                            disabled={Boolean(reviewBusyDocumentId) || decisionBusy}
                             onClick={() =>
                               void submitDocumentReview(
                                 document.id,
@@ -806,7 +920,7 @@ export default function DriverApplicationsPage() {
                               background: "#16794c",
                               color: "#fff",
                               borderColor: "#16794c",
-                              opacity: reviewBusyDocumentId ? 0.6 : 1,
+                              opacity: reviewBusyDocumentId || decisionBusy ? 0.6 : 1,
                             }}
                           >
                             {reviewBusyDocumentId === document.id
@@ -816,7 +930,7 @@ export default function DriverApplicationsPage() {
 
                           <button
                             type="button"
-                            disabled={Boolean(reviewBusyDocumentId)}
+                            disabled={Boolean(reviewBusyDocumentId) || decisionBusy}
                             onClick={() => {
                               setReviewError("");
                               setReviewSuccess("");
@@ -828,7 +942,7 @@ export default function DriverApplicationsPage() {
                               background: "#fff",
                               color: "#b42318",
                               borderColor: "#efc4c1",
-                              opacity: reviewBusyDocumentId ? 0.6 : 1,
+                              opacity: reviewBusyDocumentId || decisionBusy ? 0.6 : 1,
                             }}
                           >
                             رفض المستند
@@ -861,9 +975,7 @@ export default function DriverApplicationsPage() {
                           <textarea
                             id={`rejection-${document.id}`}
                             value={rejectionNote}
-                            onChange={(event) =>
-                              setRejectionNote(event.target.value)
-                            }
+                            onChange={(event) => setRejectionNote(event.target.value)}
                             maxLength={500}
                             rows={3}
                             placeholder="اكتب سبب الرفض بوضوح..."
@@ -976,18 +1088,293 @@ export default function DriverApplicationsPage() {
               )}
 
               <h3 style={{ fontSize: 15, marginTop: 22 }}>
+                القرار النهائي لطلب الانضمام
+              </h3>
+
+              {selected.status === "PENDING" ? (
+                <div
+                  style={{
+                    border: "1px solid #e8edf1",
+                    borderRadius: 11,
+                    padding: 14,
+                    display: "grid",
+                    gap: 13,
+                  }}
+                >
+                  {pendingRequiredDocuments.length > 0 ? (
+                    <div
+                      style={{
+                        padding: 12,
+                        background: "#fff4d8",
+                        color: "#946200",
+                        borderRadius: 9,
+                        fontSize: 13,
+                        lineHeight: 1.8,
+                      }}
+                    >
+                      لا يمكن اتخاذ القرار النهائي قبل مراجعة المستندات
+                      المطلوبة الستة. المتبقي للمراجعة:{" "}
+                      {pendingRequiredDocuments.length}.
+                      <div style={{ marginTop: 8 }}>
+                        {pendingRequiredDocuments.map((item) => (
+                          <div key={item.type}>
+                            • {documentLabels[item.type]}
+                            {!item.document ? " — غير مرفق" : " — قيد المراجعة"}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        padding: 12,
+                        background: "#e2f6ed",
+                        color: "#16794c",
+                        borderRadius: 9,
+                        fontSize: 13,
+                        lineHeight: 1.8,
+                      }}
+                    >
+                      تمت مراجعة جميع المستندات المطلوبة.
+                    </div>
+                  )}
+
+                  {canMakeFinalDecision && !canApprove && (
+                    <div
+                      style={{
+                        padding: 12,
+                        background: "#fff4d8",
+                        color: "#946200",
+                        borderRadius: 9,
+                        fontSize: 13,
+                        lineHeight: 1.8,
+                      }}
+                    >
+                      لا يمكن قبول الطلب لأن بعض المستندات المطلوبة لم تعتمد:
+                      {unapprovedRequiredDocuments.map((item) => (
+                        <div key={item.type}>
+                          • {documentLabels[item.type]}
+                          {!item.document
+                            ? " — غير مرفق"
+                            : item.document.status === "REJECTED"
+                              ? " — مرفوض"
+                              : " — غير معتمد"}
+                        </div>
+                      ))}
+                      يمكن رفض طلب الانضمام بعد مراجعة جميع المستندات.
+                    </div>
+                  )}
+
+                  {decisionRejecting && (
+                    <div
+                      style={{
+                        padding: 13,
+                        borderRadius: 9,
+                        background: "#fff7f6",
+                        border: "1px solid #f2d3d0",
+                        display: "grid",
+                        gap: 10,
+                      }}
+                    >
+                      <label
+                        htmlFor="application-rejection-reason"
+                        style={{
+                          fontSize: 13,
+                          fontWeight: 700,
+                          color: "#8f2822",
+                        }}
+                      >
+                        سبب رفض طلب الانضمام (إلزامي)
+                      </label>
+
+                      <textarea
+                        id="application-rejection-reason"
+                        value={decisionRejectionReason}
+                        onChange={(event) =>
+                          setDecisionRejectionReason(event.target.value)
+                        }
+                        maxLength={500}
+                        rows={4}
+                        placeholder="اكتب السبب الذي سيُسجل في ملف السائق..."
+                        style={{
+                          width: "100%",
+                          boxSizing: "border-box",
+                          resize: "vertical",
+                          padding: 11,
+                          border: "1px solid #e2c5c2",
+                          borderRadius: 8,
+                          fontFamily: "inherit",
+                          fontSize: 13,
+                          outlineColor: "#55b9ad",
+                        }}
+                      />
+
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          flexWrap: "wrap",
+                          gap: 8,
+                        }}
+                      >
+                        <span style={{ color: "#78858e", fontSize: 11 }}>
+                          {decisionRejectionReason.length}/500
+                        </span>
+
+                        <div style={{ display: "flex", gap: 8 }}>
+                          <button
+                            type="button"
+                            disabled={decisionBusy}
+                            onClick={() => {
+                              setDecisionRejecting(false);
+                              setDecisionRejectionReason("");
+                              setDecisionError("");
+                            }}
+                            style={buttonStyle}
+                          >
+                            إلغاء
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={
+                              decisionBusy ||
+                              !decisionRejectionReason.trim()
+                            }
+                            onClick={() => void submitFinalDecision("REJECTED")}
+                            style={{
+                              ...buttonStyle,
+                              background: "#b42318",
+                              color: "#fff",
+                              borderColor: "#b42318",
+                              opacity:
+                                decisionBusy || !decisionRejectionReason.trim()
+                                  ? 0.5
+                                  : 1,
+                            }}
+                          >
+                            {decisionBusy ? "جارٍ التنفيذ..." : "تأكيد رفض الطلب"}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {!decisionRejecting && (
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: 9,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        disabled={!canApprove}
+                        onClick={() => void submitFinalDecision("APPROVED")}
+                        style={{
+                          ...buttonStyle,
+                          background: "#16794c",
+                          color: "#fff",
+                          borderColor: "#16794c",
+                          opacity: canApprove ? 1 : 0.45,
+                          cursor: canApprove ? "pointer" : "not-allowed",
+                        }}
+                      >
+                        {decisionBusy ? "جارٍ التنفيذ..." : "قبول طلب السائق"}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={!canMakeFinalDecision}
+                        onClick={() => {
+                          setDecisionError("");
+                          setDecisionSuccess("");
+                          setDecisionRejecting(true);
+                          setDecisionRejectionReason("");
+                        }}
+                        style={{
+                          ...buttonStyle,
+                          background: "#fff",
+                          color: "#b42318",
+                          borderColor: "#efc4c1",
+                          opacity: canMakeFinalDecision ? 1 : 0.45,
+                          cursor: canMakeFinalDecision ? "pointer" : "not-allowed",
+                        }}
+                      >
+                        رفض طلب الانضمام
+                      </button>
+                    </div>
+                  )}
+
+                  {decisionError && (
+                    <div
+                      role="alert"
+                      style={{
+                        padding: 12,
+                        borderRadius: 9,
+                        background: "#fff0ef",
+                        color: "#a52a22",
+                        fontSize: 13,
+                        lineHeight: 1.7,
+                      }}
+                    >
+                      {decisionError}
+                    </div>
+                  )}
+
+                  {decisionSuccess && (
+                    <div
+                      role="status"
+                      style={{
+                        padding: 12,
+                        borderRadius: 9,
+                        background: "#e2f6ed",
+                        color: "#16794c",
+                        fontSize: 13,
+                        lineHeight: 1.7,
+                      }}
+                    >
+                      {decisionSuccess}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div
+                  style={{
+                    padding: 14,
+                    borderRadius: 9,
+                    background: "#f5f8fa",
+                    fontSize: 13,
+                    lineHeight: 1.9,
+                  }}
+                >
+                  تم اتخاذ القرار النهائي بشأن هذا الطلب.
+                  <div style={{ marginTop: 8 }}>
+                    الحالة: <StatusBadge status={selected.status} />
+                  </div>
+                  {selected.rejectionReason && (
+                    <p style={{ color: "#b42318", marginBottom: 0 }}>
+                      سبب الرفض: {selected.rejectionReason}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {selected.reviewedAt && (
+                <p style={{ fontSize: 13, marginTop: 16 }}>
+                  تاريخ المراجعة: {formatDate(selected.reviewedAt)}
+                </p>
+              )}
+
+              <h3 style={{ fontSize: 15, marginTop: 22 }}>
                 معلومات الطلب
               </h3>
 
               <p style={{ fontSize: 13 }}>
                 تاريخ التقديم: {formatDate(selected.submittedAt)}
               </p>
-
-              {selected.reviewedAt && (
-                <p style={{ fontSize: 13 }}>
-                  تاريخ المراجعة: {formatDate(selected.reviewedAt)}
-                </p>
-              )}
 
               {selected.rejectionReason && (
                 <p style={{ color: "#b42318", fontSize: 13 }}>
@@ -1007,7 +1394,8 @@ export default function DriverApplicationsPage() {
                 }}
               >
                 مراجعة المستندات تتم بشكل مستقل. اعتماد المستند لا يعني
-                اعتماد طلب انضمام السائق بالكامل.
+                اعتماد طلب انضمام السائق بالكامل. قبول الطلب النهائي ينشئ
+                المركبة ويعتمد ملف السائق في النظام.
               </p>
             </section>
           </div>
