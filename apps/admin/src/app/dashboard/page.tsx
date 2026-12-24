@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -153,18 +154,22 @@ export default function AdminDashboardPage() {
             </span>
           </button>
 
-          <div style={styles.disabledModule}>
+          <button
+            type="button"
+            onClick={() => router.push("/users")}
+            style={styles.module}
+          >
             <span style={styles.moduleIcon}>👥</span>
             <strong style={styles.moduleTitle}>
               إدارة المستخدمين
             </strong>
             <span style={styles.moduleText}>
-              إدارة حسابات الركاب والسائقين.
+              إدارة حسابات الركاب والسائقين ومراجعة حالتها.
             </span>
-            <span style={styles.comingSoon}>
-              لم يُربط بعد
+            <span style={styles.moduleLink}>
+              فتح القسم ←
             </span>
-          </div>
+          </button>
 
           <div style={styles.disabledModule}>
             <span style={styles.moduleIcon}>🚕</span>
@@ -322,6 +327,7 @@ const styles: Record<string, React.CSSProperties> = {
     color: "#173448",
     cursor: "pointer",
     fontFamily: "inherit",
+    width: "100%",
   },
   disabledModule: {
     display: "flex",
