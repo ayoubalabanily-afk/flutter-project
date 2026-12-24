@@ -7,6 +7,7 @@ const API_BASE_URL = (
 
 const ACCESS_COOKIE = "mishwar_admin_access";
 const REFRESH_COOKIE = "mishwar_admin_refresh";
+const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
 interface AdminUser {
   id: string;
@@ -137,6 +138,7 @@ function setSessionCookies(
     secure,
     sameSite: "lax",
     path: "/",
+    maxAge: SESSION_MAX_AGE_SECONDS,
   });
 
   response.cookies.set(REFRESH_COOKIE, tokens.refreshToken, {
@@ -144,6 +146,7 @@ function setSessionCookies(
     secure,
     sameSite: "lax",
     path: "/",
+    maxAge: SESSION_MAX_AGE_SECONDS,
   });
 }
 
