@@ -10,6 +10,7 @@ import { DriverApplicationsModule } from './driver-applications/driver-applicati
 import { DriverPresenceModule } from './driver-presence/driver-presence.module';
 import { RidesModule } from './rides/rides.module';
 import { OutboxModule } from './outbox/outbox.module';
+import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { OutboxModule } from './outbox/outbox.module';
     DriverPresenceModule,
     RidesModule,
     OutboxModule,
+    UsersModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
