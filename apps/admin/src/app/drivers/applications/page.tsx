@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -155,6 +156,27 @@ export default function DriverApplicationsPage() {
   const [decisionRejecting, setDecisionRejecting] = useState(false);
   const [decisionRejectionReason, setDecisionRejectionReason] = useState("");
 
+  useEffect(() => {
+    let active = true;
+
+    fetchDriverApplications()
+      .then((data) => {
+        if (!active) return;
+        setApplications(data);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setError(getErrorMessage(err));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const loadApplications = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -173,10 +195,6 @@ export default function DriverApplicationsPage() {
       setLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    void loadApplications();
-  }, [loadApplications]);
 
   const counts = useMemo(
     () => ({
@@ -332,105 +350,101 @@ export default function DriverApplicationsPage() {
     canMakeFinalDecision &&
     unapprovedRequiredDocuments.length === 0;
 
-  const submitFinalDecision = useCallback(
-    async (status: "APPROVED" | "REJECTED") => {
-      if (!selected || !canMakeFinalDecision) return;
+  const submitFinalDecision = async (
+    status: "APPROVED" | "REJECTED",
+  ) => {
+    if (!selected || !canMakeFinalDecision) return;
 
-      const reason = decisionRejectionReason.trim();
+    const reason = decisionRejectionReason.trim();
 
-      if (status === "REJECTED" && !reason) {
-        setDecisionError("يجب كتابة سبب رفض طلب الانضمام.");
-        return;
-      }
+    if (status === "REJECTED" && !reason) {
+      setDecisionError("يجب كتابة سبب رفض طلب الانضمام.");
+      return;
+    }
 
-      if (
-        status === "APPROVED" &&
-        unapprovedRequiredDocuments.length > 0
-      ) {
-        setDecisionError("لا يمكن قبول الطلب قبل اعتماد جميع المستندات المطلوبة.");
-        return;
-      }
+    if (
+      status === "APPROVED" &&
+      unapprovedRequiredDocuments.length > 0
+    ) {
+      setDecisionError(
+        "لا يمكن قبول الطلب قبل اعتماد جميع المستندات المطلوبة.",
+      );
+      return;
+    }
 
-      const confirmed = window.confirm(
-        status === "APPROVED"
-          ? "هل أنت متأكد من قبول طلب انضمام هذا السائق؟"
-          : "هل أنت متأكد من رفض طلب انضمام هذا السائق؟",
+    const confirmed = window.confirm(
+      status === "APPROVED"
+        ? "هل أنت متأكد من قبول طلب انضمام هذا السائق؟"
+        : "هل أنت متأكد من رفض طلب انضمام هذا السائق؟",
+    );
+
+    if (!confirmed) return;
+
+    setDecisionBusy(true);
+    setDecisionError("");
+    setDecisionSuccess("");
+
+    try {
+      const response = await fetch(
+        `/api/admin/driver-applications/${encodeURIComponent(selected.id)}/decision`,
+        {
+          method: "PATCH",
+          credentials: "same-origin",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            status,
+            ...(status === "REJECTED"
+              ? { rejectionReason: reason }
+              : {}),
+          }),
+          cache: "no-store",
+        },
       );
 
-      if (!confirmed) return;
+      const data: unknown = await response.json().catch(() => null);
 
-      setDecisionBusy(true);
-      setDecisionError("");
-      setDecisionSuccess("");
+      if (!response.ok) {
+        const message =
+          typeof data === "object" &&
+          data !== null &&
+          "message" in data
+            ? String(data.message)
+            : "تعذر تنفيذ القرار النهائي";
 
-      try {
-        const response = await fetch(
-          `/api/admin/driver-applications/${encodeURIComponent(selected.id)}/decision`,
-          {
-            method: "PATCH",
-            credentials: "same-origin",
-            headers: {
-              Accept: "application/json",
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              status,
-              ...(status === "REJECTED"
-                ? { rejectionReason: reason }
-                : {}),
-            }),
-            cache: "no-store",
-          },
-        );
-
-        const data: unknown = await response.json().catch(() => null);
-
-        if (!response.ok) {
-          const message =
-            typeof data === "object" &&
-            data !== null &&
-            "message" in data
-              ? String(data.message)
-              : "تعذر تنفيذ القرار النهائي";
-
-          throw new Error(message);
-        }
-
-        const updatedApplication: DriverApplication = {
-          ...selected,
-          status,
-          reviewedAt: new Date().toISOString(),
-          rejectionReason: status === "REJECTED" ? reason : null,
-        };
-
-        setApplications((current) =>
-          current.map((item) =>
-            item.id === selected.id ? updatedApplication : item,
-          ),
-        );
-
-        setSelected(updatedApplication);
-        setDecisionRejecting(false);
-        setDecisionRejectionReason("");
-
-        setDecisionSuccess(
-          status === "APPROVED"
-            ? "تم قبول طلب السائق بنجاح واعتماد ملفه."
-            : "تم رفض طلب انضمام السائق وتسجيل السبب.",
-        );
-      } catch (err) {
-        setDecisionError(getErrorMessage(err));
-      } finally {
-        setDecisionBusy(false);
+        throw new Error(message);
       }
-    },
-    [
-      selected,
-      canMakeFinalDecision,
-      decisionRejectionReason,
-      unapprovedRequiredDocuments.length,
-    ],
-  );
+
+      const updatedApplication: DriverApplication = {
+        ...selected,
+        status,
+        reviewedAt: new Date().toISOString(),
+        rejectionReason: status === "REJECTED" ? reason : null,
+      };
+
+      setApplications((current) =>
+        current.map((item) =>
+          item.id === selected.id ? updatedApplication : item,
+        ),
+      );
+
+      setSelected(updatedApplication);
+      setDecisionRejecting(false);
+      setDecisionRejectionReason("");
+
+      setDecisionSuccess(
+        status === "APPROVED"
+          ? "تم قبول طلب السائق بنجاح واعتماد ملفه."
+          : "تم رفض طلب انضمام السائق وتسجيل السبب.",
+      );
+    } catch (err) {
+      setDecisionError(getErrorMessage(err));
+    } finally {
+      setDecisionBusy(false);
+    }
+  };
 
   const cardStyle: React.CSSProperties = {
     background: "#ffffff",
