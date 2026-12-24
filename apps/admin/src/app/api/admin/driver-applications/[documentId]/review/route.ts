@@ -1,4 +1,3 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import { isSameOriginRequest } from "../../../../../../lib/csrf";
 
@@ -9,6 +8,7 @@ const API_BASE_URL = (
 
 const ACCESS_COOKIE = "mishwar_admin_access";
 const REFRESH_COOKIE = "mishwar_admin_refresh";
+const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
 interface Tokens {
   accessToken: string;
@@ -58,21 +58,16 @@ async function refreshSession(
 }
 
 function clearCookies(response: NextResponse) {
-  response.cookies.set(ACCESS_COOKIE, "", {
+  const options = {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
+    sameSite: "lax" as const,
     path: "/",
     maxAge: 0,
-  });
+  };
 
-  response.cookies.set(REFRESH_COOKIE, "", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 0,
-  });
+  response.cookies.set(ACCESS_COOKIE, "", options);
+  response.cookies.set(REFRESH_COOKIE, "", options);
 
   return response;
 }
@@ -81,21 +76,25 @@ function setCookies(
   response: NextResponse,
   tokens: Tokens,
 ) {
-  const secure = process.env.NODE_ENV === "production";
-
-  response.cookies.set(ACCESS_COOKIE, tokens.accessToken, {
+  const options = {
     httpOnly: true,
-    secure,
-    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax" as const,
     path: "/",
-  });
+    maxAge: SESSION_MAX_AGE_SECONDS,
+  };
 
-  response.cookies.set(REFRESH_COOKIE, tokens.refreshToken, {
-    httpOnly: true,
-    secure,
-    sameSite: "lax",
-    path: "/",
-  });
+  response.cookies.set(
+    ACCESS_COOKIE,
+    tokens.accessToken,
+    options,
+  );
+
+  response.cookies.set(
+    REFRESH_COOKIE,
+    tokens.refreshToken,
+    options,
+  );
 }
 
 export async function PATCH(
