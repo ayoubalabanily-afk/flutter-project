@@ -160,38 +160,31 @@ export async function GET(request: NextRequest) {
       REFRESH_COOKIE,
     )?.value;
 
-    if (!accessToken) {
-      return clearSession(
-        NextResponse.json(
-          { message: "لا توجد جلسة دخول" },
-          { status: 401 },
-        ),
-      );
-    }
+    if (accessToken) {
+      const currentSession = await getCurrentUser(accessToken);
 
-    const currentSession = await getCurrentUser(accessToken);
+      if (currentSession.ok && currentSession.user) {
+        if (currentSession.user.role !== "ADMIN") {
+          return clearSession(
+            NextResponse.json(
+              { message: "غير مصرح بالدخول إلى لوحة الإدارة" },
+              { status: 403 },
+            ),
+          );
+        }
 
-    if (currentSession.ok && currentSession.user) {
-      if (currentSession.user.role !== "ADMIN") {
-        return clearSession(
-          NextResponse.json(
-            { message: "غير مصرح بالدخول إلى لوحة الإدارة" },
-            { status: 403 },
-          ),
-        );
+        return NextResponse.json({
+          success: true,
+          user: currentSession.user,
+        });
       }
 
-      return NextResponse.json({
-        success: true,
-        user: currentSession.user,
-      });
-    }
-
-    if (currentSession.status !== 401) {
-      return NextResponse.json(
-        { message: "تعذر التحقق من الجلسة" },
-        { status: currentSession.status },
-      );
+      if (currentSession.status !== 401) {
+        return NextResponse.json(
+          { message: "تعذر التحقق من الجلسة" },
+          { status: currentSession.status },
+        );
+      }
     }
 
     if (!refreshToken) {
