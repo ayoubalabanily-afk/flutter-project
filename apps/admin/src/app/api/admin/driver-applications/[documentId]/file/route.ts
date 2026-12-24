@@ -7,6 +7,7 @@ const API_BASE_URL = (
 
 const ACCESS_COOKIE = "mishwar_admin_access";
 const REFRESH_COOKIE = "mishwar_admin_refresh";
+const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
 interface Tokens {
   accessToken: string;
@@ -72,6 +73,7 @@ function setCookies(response: NextResponse, tokens: Tokens) {
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax" as const,
     path: "/",
+    maxAge: SESSION_MAX_AGE_SECONDS,
   };
 
   response.cookies.set(ACCESS_COOKIE, tokens.accessToken, options);
