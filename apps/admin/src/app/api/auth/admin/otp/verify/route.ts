@@ -8,6 +8,7 @@ const API_BASE_URL = (
 
 const LIBYA_PHONE = /^\+2189\d{8}$/;
 const OTP_CODE = /^\d{6}$/;
+const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
 interface AdminAuthResponse {
   accessToken: string;
@@ -131,6 +132,7 @@ export async function POST(request: NextRequest) {
         secure,
         sameSite: "lax",
         path: "/",
+        maxAge: SESSION_MAX_AGE_SECONDS,
       },
     );
 
@@ -142,6 +144,7 @@ export async function POST(request: NextRequest) {
         secure,
         sameSite: "lax",
         path: "/",
+        maxAge: SESSION_MAX_AGE_SECONDS,
       },
     );
 
