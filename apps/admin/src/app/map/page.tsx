@@ -155,10 +155,7 @@ function validCoordinates(
     return null;
   }
 
-  return {
-    lat: latitude,
-    lng: longitude,
-  };
+  return { lat: latitude, lng: longitude };
 }
 
 function getRideStatus(status: string) {
@@ -172,10 +169,7 @@ function getRideStatus(status: string) {
   return statuses[status] ?? status;
 }
 
-function createMarkerElement(
-  className: string,
-  label: string,
-) {
+function createMarkerElement(className: string, label: string) {
   const element = document.createElement("div");
   element.className = className;
   element.setAttribute("role", "img");
@@ -190,7 +184,6 @@ function createMarkerElement(
       : "B";
 
   element.appendChild(symbol);
-
   return element;
 }
 
@@ -323,16 +316,31 @@ export default function LiveMapPage() {
     };
   }, [router]);
 
+  // الإصلاح: تأجيل بدء تحميل البيانات خارج دورة تنفيذ useEffect المباشرة.
   useEffect(() => {
     if (!authorized) return;
 
-    void loadData();
+    let active = true;
+    let intervalId: number | undefined;
 
-    const interval = window.setInterval(() => {
+    const initialTimeout = window.setTimeout(() => {
+      if (!active) return;
+
       void loadData();
-    }, 15000);
 
-    return () => window.clearInterval(interval);
+      intervalId = window.setInterval(() => {
+        if (active) void loadData();
+      }, 15000);
+    }, 0);
+
+    return () => {
+      active = false;
+      window.clearTimeout(initialTimeout);
+
+      if (intervalId !== undefined) {
+        window.clearInterval(intervalId);
+      }
+    };
   }, [authorized, loadData]);
 
   useEffect(() => {
@@ -400,10 +408,9 @@ export default function LiveMapPage() {
     });
 
     map.on("error", (event) => {
-      const message =
-        event.error?.message ?? "تعذر تحميل الخريطة.";
-
-      setMapError(message);
+      setMapError(
+        event.error?.message ?? "تعذر تحميل الخريطة.",
+      );
     });
 
     return () => {
@@ -1000,8 +1007,7 @@ export default function LiveMapPage() {
                   {formatNumber(selectedDriverData.totalRides)}
                 </span>
                 <span>
-                  التقييم:{" "}
-                  {selectedDriverData.ratingAvg}
+                  التقييم: {selectedDriverData.ratingAvg}
                 </span>
                 <span>
                   حالة الموقع:{" "}
@@ -1315,7 +1321,7 @@ export default function LiveMapPage() {
           align-items: center;
           justify-content: center;
           padding: 25px;
-          background: #f3f7f7eF;
+          background: #f3f7f7ef;
           color: #526b72;
           font-size: 13px;
           text-align: center;
