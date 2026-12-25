@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 type UserStatus = "ACTIVE" | "SUSPENDED" | "DELETED";
 
@@ -61,6 +61,64 @@ interface UsersResponse {
     total: number;
     totalPages: number;
   };
+}
+
+async function fetchUsersPage(
+  page: number,
+  appliedSearch: string,
+  filter: string,
+  signal?: AbortSignal,
+): Promise<UsersResponse> {
+  const params = new URLSearchParams();
+
+  params.set("page", String(page));
+  params.set("limit", "20");
+
+  if (appliedSearch.trim()) {
+    params.set("search", appliedSearch.trim());
+  }
+
+  if (filter !== "ALL") {
+    params.set("status", filter);
+  }
+
+  const response = await fetch(
+    `/api/admin/users?${params.toString()}`,
+    {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+      signal,
+      headers: {
+        Accept: "application/json",
+      },
+    },
+  );
+
+  const data: unknown = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const message =
+      typeof data === "object" &&
+      data !== null &&
+      "message" in data
+        ? String(data.message)
+        : "تعذر تحميل المستخدمين";
+
+    throw new Error(message);
+  }
+
+  if (
+    typeof data !== "object" ||
+    data === null ||
+    !("items" in data) ||
+    !Array.isArray(data.items) ||
+    !("pagination" in data)
+  ) {
+    throw new Error("استجابة المستخدمين غير صحيحة");
+  }
+
+  return data as UsersResponse;
 }
 
 const statusLabels: Record<string, string> = {
@@ -144,6 +202,8 @@ export default function UsersPage() {
   const [appliedSearch, setAppliedSearch] = useState("");
   const [filter, setFilter] = useState("ALL");
   const [page, setPage] = useState(1);
+  const [reloadKey, setReloadKey] = useState(0);
+
   const [pagination, setPagination] = useState({
     page: 1,
     limit: 20,
@@ -159,73 +219,35 @@ export default function UsersPage() {
   const [actionError, setActionError] = useState("");
   const [actionSuccess, setActionSuccess] = useState("");
 
-  const loadUsers = useCallback(async () => {
+  const loadUsers = () => {
     setLoading(true);
     setError("");
-
-    try {
-      const params = new URLSearchParams();
-
-      params.set("page", String(page));
-      params.set("limit", "20");
-
-      if (appliedSearch.trim()) {
-        params.set("search", appliedSearch.trim());
-      }
-
-      if (filter !== "ALL") {
-        params.set("status", filter);
-      }
-
-      const response = await fetch(
-        `/api/admin/users?${params.toString()}`,
-        {
-          method: "GET",
-          credentials: "same-origin",
-          cache: "no-store",
-          headers: {
-            Accept: "application/json",
-          },
-        },
-      );
-
-      const data: unknown = await response.json().catch(() => null);
-
-      if (!response.ok) {
-        const message =
-          typeof data === "object" &&
-          data !== null &&
-          "message" in data
-            ? String(data.message)
-            : "تعذر تحميل المستخدمين";
-
-        throw new Error(message);
-      }
-
-      if (
-        typeof data !== "object" ||
-        data === null ||
-        !("items" in data) ||
-        !Array.isArray(data.items) ||
-        !("pagination" in data)
-      ) {
-        throw new Error("استجابة المستخدمين غير صحيحة");
-      }
-
-      const result = data as UsersResponse;
-
-      setUsers(result.items);
-      setPagination(result.pagination);
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [page, appliedSearch, filter]);
+    setReloadKey((current) => current + 1);
+  };
 
   useEffect(() => {
-    void loadUsers();
-  }, [loadUsers]);
+    const controller = new AbortController();
+
+    fetchUsersPage(page, appliedSearch, filter, controller.signal)
+      .then((result) => {
+        setUsers(result.items);
+        setPagination(result.pagination);
+        setError("");
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setError(getErrorMessage(err));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [page, appliedSearch, filter, reloadKey]);
 
   const openDetails = async (userId: string) => {
     setSelected(null);
@@ -320,7 +342,7 @@ export default function UsersPage() {
           : "تمت إعادة تفعيل الحساب بنجاح.",
       );
 
-      await loadUsers();
+      loadUsers();
     } catch (err) {
       setActionError(getErrorMessage(err));
     } finally {
@@ -450,6 +472,9 @@ export default function UsersPage() {
               event.preventDefault();
               setPage(1);
               setAppliedSearch(search);
+              setLoading(true);
+              setError("");
+              setReloadKey((current) => current + 1);
             }}
             style={{
               display: "flex",
@@ -471,6 +496,8 @@ export default function UsersPage() {
             <select
               value={filter}
               onChange={(event) => {
+                setLoading(true);
+                setError("");
                 setFilter(event.target.value);
                 setPage(1);
               }}
@@ -506,6 +533,9 @@ export default function UsersPage() {
                 setAppliedSearch("");
                 setFilter("ALL");
                 setPage(1);
+                setLoading(true);
+                setError("");
+                setReloadKey((current) => current + 1);
               }}
               style={buttonStyle}
             >
@@ -666,7 +696,10 @@ export default function UsersPage() {
                   <button
                     type="button"
                     disabled={page <= 1 || loading}
-                    onClick={() => setPage((current) => Math.max(1, current - 1))}
+                    onClick={() => {
+                      setLoading(true);
+                      setPage((current) => Math.max(1, current - 1));
+                    }}
                     style={{
                       ...buttonStyle,
                       opacity: page <= 1 ? 0.45 : 1,
@@ -682,11 +715,12 @@ export default function UsersPage() {
                       pagination.totalPages === 0 ||
                       loading
                     }
-                    onClick={() =>
+                    onClick={() => {
+                      setLoading(true);
                       setPage((current) =>
                         Math.min(pagination.totalPages, current + 1),
-                      )
-                    }
+                      );
+                    }}
                     style={{
                       ...buttonStyle,
                       opacity:
