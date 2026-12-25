@@ -1,3 +1,4 @@
+
 "use client";
 
 import {
@@ -38,13 +39,11 @@ interface WeeklyRide {
 
 interface DashboardOverview {
   generatedAt: string;
-
   users: {
     total: number;
     active: number;
     suspended: number;
   };
-
   drivers: {
     total: number;
     approved: number;
@@ -55,7 +54,6 @@ interface DashboardOverview {
     pendingApplications: number;
     pendingVehicleChanges: number;
   };
-
   rides: {
     total: number;
     active: number;
@@ -66,24 +64,19 @@ interface DashboardOverview {
     cancelledByDriver: number;
     withoutDrivers: number;
   };
-
   recentRides: RecentRide[];
-
   attention: {
     pendingDriverApplications: number;
     pendingVehicleChanges: number;
     ridesWithoutDrivers: number;
   };
-
   weeklyRides: WeeklyRide[];
-
   payments: {
     paidCount: number;
     paidAmount: string;
     pendingCount: number;
     failedCount: number;
   };
-
   finance: {
     driverWalletBalances: string;
     outstandingCommissions: string;
@@ -244,6 +237,7 @@ export default function AdminDashboardPage() {
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const loadDashboard = useCallback(async () => {
     setDashboardLoading(true);
@@ -330,7 +324,6 @@ export default function AdminDashboardPage() {
         }
 
         setUser(data.user);
-
         await loadDashboard();
       } catch {
         if (active) {
@@ -351,6 +344,28 @@ export default function AdminDashboardPage() {
       active = false;
     };
   }, [router, loadDashboard]);
+
+  useEffect(() => {
+    if (!menuOpen) {
+      return;
+    }
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
 
   const filteredRides = useMemo(() => {
     if (!overview) {
@@ -433,11 +448,40 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="dashboard-shell" dir="rtl">
-      <aside className="dashboard-sidebar">
-        <a href="/dashboard" className="sidebar-brand">
-          <span className="brand-mark">م</span>
-          <span>مشوار</span>
-        </a>
+      <button
+        type="button"
+        className={`menu-backdrop ${menuOpen ? "visible" : ""}`}
+        aria-label="إغلاق القائمة"
+        tabIndex={menuOpen ? 0 : -1}
+        onClick={() => setMenuOpen(false)}
+      />
+
+      <aside
+        id="admin-navigation"
+        className={`dashboard-sidebar ${menuOpen ? "sidebar-open" : ""}`}
+        aria-hidden={!menuOpen}
+      >
+        <div className="sidebar-header">
+          <a
+            href="/dashboard"
+            className="sidebar-brand"
+            onClick={() => setMenuOpen(false)}
+            tabIndex={menuOpen ? 0 : -1}
+          >
+            <span className="brand-mark">م</span>
+            <span>مشوار</span>
+          </a>
+
+          <button
+            type="button"
+            className="sidebar-close"
+            aria-label="إغلاق القائمة"
+            onClick={() => setMenuOpen(false)}
+            tabIndex={menuOpen ? 0 : -1}
+          >
+            ×
+          </button>
+        </div>
 
         <nav className="sidebar-navigation">
           {navigation.map((section) => (
@@ -461,6 +505,8 @@ export default function AdminDashboardPage() {
                   aria-current={
                     item.active ? "page" : undefined
                   }
+                  tabIndex={menuOpen ? 0 : -1}
+                  onClick={() => setMenuOpen(false)}
                 >
                   {item.label}
                 </a>
@@ -472,16 +518,36 @@ export default function AdminDashboardPage() {
 
       <main className="dashboard-main">
         <header className="dashboard-topbar">
-          <input
-            className="global-search"
-            type="search"
-            aria-label="بحث عام"
-            placeholder="ابحث عن رحلة أو سائق أو هاتف"
-            value={search}
-            onChange={(event) =>
-              setSearch(event.target.value)
-            }
-          />
+          <div className="topbar-leading">
+            <button
+              type="button"
+              className="menu-toggle"
+              aria-label={menuOpen ? "إغلاق القائمة" : "فتح القائمة"}
+              aria-expanded={menuOpen}
+              aria-controls="admin-navigation"
+              onClick={() => setMenuOpen((current) => !current)}
+            >
+              <span />
+              <span />
+              <span />
+            </button>
+
+            <div className="topbar-brand">
+              <span className="brand-mark">م</span>
+              <span>مشوار</span>
+            </div>
+
+            <input
+              className="global-search"
+              type="search"
+              aria-label="بحث عام"
+              placeholder="ابحث عن رحلة أو سائق أو هاتف"
+              value={search}
+              onChange={(event) =>
+                setSearch(event.target.value)
+              }
+            />
+          </div>
 
           <div className="topbar-user">
             <span
@@ -553,42 +619,28 @@ export default function AdminDashboardPage() {
           <>
             <section className="statistics-grid">
               <article className="stat-card">
-                <div className="stat-label">
-                  رحلات جارية
-                </div>
-
+                <div className="stat-label">رحلات جارية</div>
                 <div className="stat-value">
                   {formatNumber(overview.rides.active)}
                 </div>
               </article>
 
               <article className="stat-card">
-                <div className="stat-label">
-                  بانتظار سائق
-                </div>
-
+                <div className="stat-label">بانتظار سائق</div>
                 <div className="stat-value">
-                  {formatNumber(
-                    overview.rides.waitingForDriver,
-                  )}
+                  {formatNumber(overview.rides.waitingForDriver)}
                 </div>
               </article>
 
               <article className="stat-card">
-                <div className="stat-label">
-                  سائقين متصلين
-                </div>
-
+                <div className="stat-label">سائقين متصلين</div>
                 <div className="stat-value">
                   {formatNumber(overview.drivers.online)}
                 </div>
               </article>
 
               <article className="stat-card">
-                <div className="stat-label">
-                  طلبات للمراجعة
-                </div>
-
+                <div className="stat-label">طلبات للمراجعة</div>
                 <div className="stat-value">
                   {formatNumber(pendingReviews)}
                 </div>
@@ -599,7 +651,6 @@ export default function AdminDashboardPage() {
               <article className="dashboard-panel recent-panel">
                 <div className="panel-heading">
                   <h2>أحدث الرحلات</h2>
-
                   <a href="/rides" className="panel-link">
                     عرض الكل
                   </a>
@@ -619,9 +670,7 @@ export default function AdminDashboardPage() {
 
                     <tbody>
                       {filteredRides.map((ride) => {
-                        const status = getRideStatus(
-                          ride.status,
-                        );
+                        const status = getRideStatus(ride.status);
 
                         return (
                           <tr key={ride.id}>
@@ -640,13 +689,9 @@ export default function AdminDashboardPage() {
                             <td>
                               <div className="person-cell">
                                 <strong>
-                                  {ride.rider.fullName ||
-                                    "بدون اسم"}
+                                  {ride.rider.fullName || "بدون اسم"}
                                 </strong>
-
-                                <small>
-                                  {ride.rider.phone}
-                                </small>
+                                <small>{ride.rider.phone}</small>
                               </div>
                             </td>
 
@@ -654,18 +699,12 @@ export default function AdminDashboardPage() {
                               {ride.driver ? (
                                 <div className="person-cell">
                                   <strong>
-                                    {ride.driver.fullName ||
-                                      "بدون اسم"}
+                                    {ride.driver.fullName || "بدون اسم"}
                                   </strong>
-
-                                  <small>
-                                    {ride.driver.phone}
-                                  </small>
+                                  <small>{ride.driver.phone}</small>
                                 </div>
                               ) : (
-                                <span className="empty-value">
-                                  —
-                                </span>
+                                <span className="empty-value">—</span>
                               )}
                             </td>
 
@@ -703,35 +742,24 @@ export default function AdminDashboardPage() {
                   className="attention-row"
                 >
                   <span>طلبات انضمام سائقين</span>
-
                   <strong>
                     {formatNumber(
-                      overview.attention
-                        .pendingDriverApplications,
+                      overview.attention.pendingDriverApplications,
                     )}
                   </strong>
                 </a>
 
-                <a
-                  href="/fleet"
-                  className="attention-row"
-                >
+                <a href="/fleet" className="attention-row">
                   <span>طلبات تغيير مركبة</span>
-
                   <strong>
                     {formatNumber(
-                      overview.attention
-                        .pendingVehicleChanges,
+                      overview.attention.pendingVehicleChanges,
                     )}
                   </strong>
                 </a>
 
-                <a
-                  href="/rides"
-                  className="attention-row"
-                >
+                <a href="/rides" className="attention-row">
                   <span>رحلات بلا سائق</span>
-
                   <strong>
                     {formatNumber(
                       overview.attention.ridesWithoutDrivers,
@@ -744,10 +772,7 @@ export default function AdminDashboardPage() {
             <section className="dashboard-panel weekly-panel">
               <div className="panel-heading">
                 <h2>الرحلات خلال الأسبوع</h2>
-
-                <span className="chart-caption">
-                  آخر 7 أيام
-                </span>
+                <span className="chart-caption">آخر 7 أيام</span>
               </div>
 
               <div
@@ -773,9 +798,7 @@ export default function AdminDashboardPage() {
                       <div className="chart-bar-area">
                         <div
                           className="chart-bar"
-                          style={{
-                            height: `${height}px`,
-                          }}
+                          style={{ height: `${height}px` }}
                         />
                       </div>
 
@@ -806,40 +829,96 @@ export default function AdminDashboardPage() {
           margin: 0;
           background: #f3f7f7;
           color: #173448;
-          font-family:
-            "IBM Plex Sans Arabic",
-            Arial,
-            sans-serif;
+          font-family: "IBM Plex Sans Arabic", Arial, sans-serif;
         }
 
         .dashboard-shell {
+          position: relative;
           display: flex;
-          flex-wrap: wrap;
-          min-height: 960px;
+          width: 100%;
+          min-height: 100vh;
+          min-height: 100dvh;
+          overflow-x: clip;
           background: #f3f7f7;
           color: #173448;
           direction: rtl;
         }
 
-        .dashboard-sidebar {
-          flex: 0 0 230px;
-          width: 230px;
-          max-width: 230px;
+        .dashboard-main {
+          display: flex;
+          flex: 1 1 100%;
+          flex-direction: column;
+          gap: 20px;
+          width: 100%;
+          min-width: 0;
           min-height: 100vh;
-          padding: 20px 14px;
-          background: linear-gradient(
-            180deg,
-            #14364a,
-            #0d2433
-          );
+          min-height: 100dvh;
+          padding: 24px clamp(14px, 3vw, 42px);
+        }
+
+        .dashboard-sidebar {
+          position: fixed;
+          z-index: 1002;
+          top: 0;
+          right: 0;
+          display: flex;
+          flex-direction: column;
+          width: min(310px, 86vw);
+          height: 100vh;
+          height: 100dvh;
+          padding: 22px 16px;
+          overflow-y: auto;
+          overscroll-behavior: contain;
+          background: linear-gradient(180deg, #14364a, #0d2433);
           color: #fff;
+          box-shadow: -18px 0 55px #071c2b35;
+          transform: translateX(110%);
+          visibility: hidden;
+          transition:
+            transform 0.28s cubic-bezier(0.2, 0.75, 0.25, 1),
+            visibility 0.28s;
+        }
+
+        .dashboard-sidebar.sidebar-open {
+          transform: translateX(0);
+          visibility: visible;
+        }
+
+        .menu-backdrop {
+          position: fixed;
+          z-index: 1001;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          padding: 0;
+          border: 0;
+          background: #071c2b80;
+          opacity: 0;
+          visibility: hidden;
+          cursor: default;
+          transition:
+            opacity 0.25s ease,
+            visibility 0.25s ease;
+        }
+
+        .menu-backdrop.visible {
+          opacity: 1;
+          visibility: visible;
+        }
+
+        .sidebar-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          padding-bottom: 20px;
+          border-bottom: 1px solid #ffffff20;
         }
 
         .sidebar-brand {
           display: flex;
           align-items: center;
           gap: 10px;
-          padding: 0 8px 6px;
           color: #fff;
           font-size: 21px;
           font-weight: 700;
@@ -848,33 +927,49 @@ export default function AdminDashboardPage() {
 
         .brand-mark {
           display: grid;
+          width: 38px;
+          height: 38px;
+          flex-shrink: 0;
+          place-items: center;
+          border-radius: 12px;
+          background: #0ea394;
+          color: #fff;
+          font-size: 21px;
+          font-weight: 700;
+        }
+
+        .sidebar-close {
+          display: grid;
           width: 36px;
           height: 36px;
           place-items: center;
-          border-radius: 11px;
-          background: #0ea394;
+          border: 1px solid #ffffff30;
+          border-radius: 10px;
+          background: #ffffff10;
           color: #fff;
+          font-size: 25px;
+          line-height: 1;
         }
 
         .sidebar-navigation {
-          margin-top: 8px;
+          margin-top: 12px;
         }
 
         .navigation-section {
-          margin-bottom: 9px;
+          margin-bottom: 12px;
         }
 
         .navigation-heading {
-          padding: 12px 12px 4px;
+          padding: 12px 12px 5px;
           color: #8fb3b8;
-          font-size: 11.5px;
+          font-size: 12px;
         }
 
         .navigation-link {
           display: block;
-          margin-bottom: 2px;
-          padding: 7px 12px;
-          border-radius: 8px;
+          margin-bottom: 3px;
+          padding: 10px 12px;
+          border-radius: 10px;
           color: #fff;
           font-size: 14px;
           line-height: 1.7;
@@ -896,37 +991,93 @@ export default function AdminDashboardPage() {
           box-shadow: inset -3px 0 0 #6ee7d8;
         }
 
-        .dashboard-main {
-          flex: 1 1 340px;
-          min-width: 0;
-          padding: 28px;
-          display: flex;
-          flex-direction: column;
-          gap: 18px;
-        }
-
         .dashboard-topbar {
           display: flex;
-          justify-content: space-between;
           align-items: center;
-          gap: 12px;
+          justify-content: space-between;
+          gap: 16px;
           flex-wrap: wrap;
-          padding-bottom: 14px;
+          padding-bottom: 16px;
           border-bottom: 1px solid #e1eaea;
         }
 
+        .topbar-leading {
+          display: flex;
+          flex: 1 1 440px;
+          align-items: center;
+          gap: 14px;
+          min-width: 0;
+        }
+
+        .menu-toggle {
+          display: flex;
+          flex: 0 0 44px;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 5px;
+          width: 44px;
+          height: 44px;
+          padding: 10px;
+          border: 1px solid #dce8e6;
+          border-radius: 13px;
+          background: #ffffffd9;
+          box-shadow: 0 5px 16px #1734480b;
+          cursor: pointer;
+          transition:
+            background 0.2s ease,
+            border-color 0.2s ease,
+            transform 0.2s ease;
+        }
+
+        .menu-toggle:hover {
+          border-color: #0ea394;
+          background: #eff9f7;
+          transform: translateY(-1px);
+        }
+
+        .menu-toggle span {
+          display: block;
+          width: 19px;
+          height: 2px;
+          border-radius: 4px;
+          background: #173448;
+        }
+
+        .topbar-brand {
+          display: flex;
+          flex: 0 0 auto;
+          align-items: center;
+          gap: 8px;
+          color: #173448;
+          font-size: 17px;
+          font-weight: 700;
+          white-space: nowrap;
+        }
+
+        .topbar-brand .brand-mark {
+          width: 34px;
+          height: 34px;
+          border-radius: 10px;
+          font-size: 18px;
+        }
+
         .global-search {
-          flex: 0 1 360px;
-          min-width: 190px;
-          height: 40px;
+          flex: 1 1 260px;
+          width: 100%;
+          min-width: 0;
+          height: 42px;
           padding: 9px 14px;
           border: 1px solid #dbe5e4;
-          border-radius: 10px;
+          border-radius: 12px;
           outline: none;
-          background: #fff;
+          background: #ffffffd9;
           color: #173448;
           font-family: inherit;
           font-size: 14px;
+          transition:
+            border-color 0.2s ease,
+            box-shadow 0.2s ease;
         }
 
         .global-search:focus {
@@ -941,12 +1092,12 @@ export default function AdminDashboardPage() {
         .topbar-user {
           display: flex;
           align-items: center;
-          gap: 12px;
+          gap: 11px;
           font-size: 14px;
         }
 
         .system-status {
-          padding: 4px 12px;
+          padding: 5px 12px;
           border-radius: 99px;
           background: #fce9e7;
           color: #9b1c12;
@@ -979,10 +1130,10 @@ export default function AdminDashboardPage() {
         }
 
         .logout-button {
-          min-height: 34px;
-          padding: 6px 10px;
+          min-height: 36px;
+          padding: 7px 11px;
           border: 1px solid #dbe5e4;
-          border-radius: 8px;
+          border-radius: 10px;
           background: #fff;
           color: #173448;
           font-size: 12px;
@@ -1044,11 +1195,13 @@ export default function AdminDashboardPage() {
           min-width: 0;
           padding: 18px;
           border: 1px solid #e6eded;
-          border-radius: 16px;
-          background: #fff;
+          border-radius: 18px;
+          background: #ffffffd9;
           box-shadow:
             0 1px 2px #1734480a,
             0 8px 24px #1734480f;
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
         }
 
         .stat-label {
@@ -1078,11 +1231,13 @@ export default function AdminDashboardPage() {
           min-width: 0;
           padding: 18px;
           border: 1px solid #e6eded;
-          border-radius: 16px;
-          background: #fff;
+          border-radius: 18px;
+          background: #ffffffd9;
           box-shadow:
             0 1px 2px #1734480a,
             0 8px 24px #1734480f;
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
         }
 
         .panel-heading {
@@ -1114,6 +1269,7 @@ export default function AdminDashboardPage() {
         .table-wrapper {
           width: 100%;
           overflow-x: auto;
+          border-radius: 10px;
         }
 
         .rides-table {
@@ -1322,7 +1478,7 @@ export default function AdminDashboardPage() {
           gap: 12px;
           padding: 12px 15px;
           border: 1px solid #f2c9c5;
-          border-radius: 10px;
+          border-radius: 12px;
           background: #fff4f2;
           color: #9b1c12;
           font-size: 13px;
@@ -1361,10 +1517,7 @@ export default function AdminDashboardPage() {
           padding: 20px;
           background: #f3f7f7;
           color: #173448;
-          font-family:
-            "IBM Plex Sans Arabic",
-            Arial,
-            sans-serif;
+          font-family: "IBM Plex Sans Arabic", Arial, sans-serif;
           text-align: center;
         }
 
@@ -1379,51 +1532,54 @@ export default function AdminDashboardPage() {
         }
 
         @media (max-width: 700px) {
-          .dashboard-sidebar {
-            flex: 1 0 100%;
-            width: 100%;
-            max-width: none;
-            min-height: auto;
-          }
-
-          .sidebar-navigation {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 8px;
-          }
-
-          .navigation-section {
-            min-width: 0;
-          }
-
           .dashboard-main {
-            flex-basis: 100%;
-            padding: 18px 14px;
+            gap: 16px;
+            padding: 14px 12px 22px;
           }
 
           .dashboard-topbar {
             align-items: stretch;
+            gap: 12px;
+          }
+
+          .topbar-leading {
+            flex: 1 1 100%;
+            gap: 10px;
+          }
+
+          .topbar-brand {
+            font-size: 15px;
           }
 
           .global-search {
             flex-basis: 100%;
-            width: 100%;
+            min-width: 0;
+            height: 40px;
           }
 
           .topbar-user {
             width: 100%;
             flex-wrap: wrap;
+            gap: 9px;
           }
-        }
 
-        @media (max-width: 480px) {
+          .admin-name {
+            flex: 1 1 auto;
+            max-width: none;
+          }
+
+          .dashboard-heading h1 {
+            font-size: 23px;
+          }
+
           .statistics-grid {
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 10px;
           }
 
           .stat-card {
-            padding: 13px;
+            padding: 14px;
+            border-radius: 15px;
           }
 
           .stat-label {
@@ -1431,15 +1587,17 @@ export default function AdminDashboardPage() {
           }
 
           .stat-value {
-            font-size: 27px;
+            font-size: 28px;
           }
 
-          .sidebar-navigation {
-            grid-template-columns: 1fr;
+          .dashboard-content-grid {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 12px;
           }
 
-          .dashboard-heading h1 {
-            font-size: 23px;
+          .dashboard-panel {
+            padding: 15px;
+            border-radius: 16px;
           }
 
           .weekly-chart {
@@ -1449,10 +1607,48 @@ export default function AdminDashboardPage() {
           .chart-label {
             font-size: 10px;
           }
+        }
+
+        @media (max-width: 380px) {
+          .topbar-brand {
+            display: none;
+          }
+
+          .menu-toggle {
+            flex-basis: 42px;
+            width: 42px;
+            height: 42px;
+          }
+
+          .statistics-grid {
+            gap: 8px;
+          }
+
+          .stat-card {
+            padding: 11px;
+          }
+
+          .stat-value {
+            font-size: 25px;
+          }
 
           .dashboard-error {
             align-items: flex-start;
             flex-direction: column;
+          }
+
+          .logout-button {
+            padding-inline: 8px;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          *,
+          *::before,
+          *::after {
+            scroll-behavior: auto !important;
+            transition-duration: 0.01ms !important;
+            animation-duration: 0.01ms !important;
           }
         }
       `}</style>
