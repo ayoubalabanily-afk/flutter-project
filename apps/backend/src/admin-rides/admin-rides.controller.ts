@@ -71,6 +71,7 @@ export class AdminRidesController {
   private parseDate(
     value: string | undefined,
     fieldName: string,
+    endOfDay = false,
   ): Date | undefined {
     if (
       value === undefined ||
@@ -79,15 +80,56 @@ export class AdminRidesController {
       return undefined;
     }
 
-    const parsed = new Date(value);
+    const dateOnlyPattern = /^\d{4}-\d{2}-\d{2}$/;
+    const dateTimePattern =
+      /^\d{4}-\d{2}-\d{2}T.+$/;
 
     if (
-      Number.isNaN(parsed.getTime()) ||
-      !/^\d{4}-\d{2}-\d{2}(T.*)?$/.test(value)
+      !dateOnlyPattern.test(value) &&
+      !dateTimePattern.test(value)
     ) {
       throw new BadRequestException(
         `قيمة ${fieldName} غير صالحة`,
       );
+    }
+
+    const parsed = new Date(value);
+
+    if (Number.isNaN(parsed.getTime())) {
+      throw new BadRequestException(
+        `قيمة ${fieldName} غير صالحة`,
+      );
+    }
+
+    if (dateOnlyPattern.test(value)) {
+      const [year, month, day] = value
+        .split('-')
+        .map(Number);
+
+      const normalized = new Date(
+        Date.UTC(year, month - 1, day),
+      );
+
+      if (
+        normalized.getUTCFullYear() !== year ||
+        normalized.getUTCMonth() !== month - 1 ||
+        normalized.getUTCDate() !== day
+      ) {
+        throw new BadRequestException(
+          `قيمة ${fieldName} غير صالحة`,
+        );
+      }
+
+      if (endOfDay) {
+        normalized.setUTCHours(
+          23,
+          59,
+          59,
+          999,
+        );
+      }
+
+      return normalized;
     }
 
     return parsed;
@@ -165,6 +207,7 @@ export class AdminRidesController {
     const parsedDateTo = this.parseDate(
       dateTo,
       'تاريخ النهاية',
+      true,
     );
 
     if (
