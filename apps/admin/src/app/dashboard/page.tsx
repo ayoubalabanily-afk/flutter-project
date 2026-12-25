@@ -171,18 +171,23 @@ export default function AdminDashboardPage() {
             </span>
           </button>
 
-          <div style={styles.disabledModule}>
+          <button
+            type="button"
+            onClick={() => router.push("/rides")}
+            style={styles.module}
+          >
             <span style={styles.moduleIcon}>🚕</span>
             <strong style={styles.moduleTitle}>
               إدارة الرحلات
             </strong>
             <span style={styles.moduleText}>
-              متابعة الرحلات وحالات التشغيل.
+              متابعة الرحلات والبحث والفلترة وعرض تفاصيل الرحلات
+              والمدفوعات والتسعير المسجل.
             </span>
-            <span style={styles.comingSoon}>
-              لم يُربط بعد
+            <span style={styles.moduleLink}>
+              فتح القسم ←
             </span>
-          </div>
+          </button>
 
           <div style={styles.disabledModule}>
             <span style={styles.moduleIcon}>💳</span>
