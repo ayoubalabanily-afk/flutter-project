@@ -7,7 +7,9 @@ import {
 } from '@nestjs/common';
 
 import { JwtAuthGuard } from '../auth/jwt.guard';
+
 import { AdminDashboardService } from './admin-dashboard.service';
+import { AdminLiveMapService } from './admin-live-map.service';
 
 interface AuthenticatedRequest {
   user: {
@@ -21,6 +23,7 @@ interface AuthenticatedRequest {
 export class AdminDashboardController {
   constructor(
     private readonly dashboard: AdminDashboardService,
+    private readonly liveMap: AdminLiveMapService,
   ) {}
 
   @Get('overview')
@@ -34,6 +37,21 @@ export class AdminDashboardController {
     }
 
     return this.dashboard.getOverview(
+      req.user.id,
+    );
+  }
+
+  @Get('live-map')
+  getLiveMap(
+    @Req() req: AuthenticatedRequest,
+  ) {
+    if (req.user.role !== 'ADMIN') {
+      throw new ForbiddenException(
+        'هذه البيانات متاحة للإدارة فقط',
+      );
+    }
+
+    return this.liveMap.getLiveMap(
       req.user.id,
     );
   }
