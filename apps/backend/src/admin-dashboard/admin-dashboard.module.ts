@@ -5,6 +5,7 @@ import { PrismaModule } from '../prisma/prisma.module';
 
 import { AdminDashboardController } from './admin-dashboard.controller';
 import { AdminDashboardService } from './admin-dashboard.service';
+import { AdminLiveMapService } from './admin-live-map.service';
 
 @Module({
   imports: [
@@ -16,9 +17,11 @@ import { AdminDashboardService } from './admin-dashboard.service';
   ],
   providers: [
     AdminDashboardService,
+    AdminLiveMapService,
   ],
   exports: [
     AdminDashboardService,
+    AdminLiveMapService,
   ],
 })
 export class AdminDashboardModule {}
