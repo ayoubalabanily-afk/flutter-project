@@ -1,3 +1,4 @@
+
 import {
   BadRequestException,
   Body,
@@ -69,6 +70,7 @@ export class AdminOperationsController {
   private parseDate(
     value: string | undefined,
     fieldName: string,
+    endOfTripoliDay = false,
   ): Date | undefined {
     if (
       value === undefined ||
@@ -77,7 +79,33 @@ export class AdminOperationsController {
       return undefined;
     }
 
-    const parsed = new Date(value);
+    const normalized = value.trim();
+
+    if (
+      endOfTripoliDay &&
+      /^\d{4}-\d{2}-\d{2}$/.test(normalized)
+    ) {
+      const startOfDay = new Date(
+        `${normalized}T00:00:00.000Z`,
+      );
+
+      if (
+        Number.isNaN(startOfDay.getTime()) ||
+        startOfDay.toISOString().slice(0, 10) !== normalized
+      ) {
+        throw new BadRequestException(
+          `قيمة ${fieldName} غير صالحة`,
+        );
+      }
+
+      // طرابلس على توقيت UTC+2.
+      // نهاية اليوم المحلي تساوي 21:59:59.999 UTC.
+      return new Date(
+        `${normalized}T21:59:59.999Z`,
+      );
+    }
+
+    const parsed = new Date(normalized);
 
     if (Number.isNaN(parsed.getTime())) {
       throw new BadRequestException(
@@ -121,6 +149,7 @@ export class AdminOperationsController {
     const to = this.parseDate(
       dateTo,
       'تاريخ النهاية',
+      true,
     );
 
     if (from && to && from > to) {
