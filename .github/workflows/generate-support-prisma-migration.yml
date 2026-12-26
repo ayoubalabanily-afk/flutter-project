@@ -1,0 +1,81 @@
+
+name: Generate Support Prisma Migration
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate-migration:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: mishwar
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: mishwar_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mishwar"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://mishwar:test@localhost:5432/mishwar_test?schema=public
+      SHADOW_DATABASE_URL: postgresql://mishwar:test@localhost:5432/mishwar_shadow?schema=public
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Create shadow database
+        run: |
+          PGPASSWORD=test psql \
+            -h localhost \
+            -U mishwar \
+            -d mishwar_test \
+            -c "CREATE DATABASE mishwar_shadow;"
+
+      - name: Validate Prisma schema
+        working-directory: apps/backend
+        run: pnpm exec prisma validate
+
+      - name: Generate support migration SQL
+        working-directory: apps/backend
+        run: |
+          mkdir -p prisma/migrations/20261226000000_add_support_ticket_system
+
+          pnpm exec prisma migrate diff \
+            --from-migrations prisma/migrations \
+            --to-schema-datamodel prisma/schema.prisma \
+            --shadow-database-url "$SHADOW_DATABASE_URL" \
+            --script \
+            > prisma/migrations/20261226000000_add_support_ticket_system/migration.sql
+
+          test -s prisma/migrations/20261226000000_add_support_ticket_system/migration.sql
+
+      - name: Upload support migration artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mishwar-support-prisma-migration
+          path: apps/backend/prisma/migrations/20261226000000_add_support_ticket_system/migration.sql
+          if-no-files-found: error
