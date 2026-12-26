@@ -21,6 +21,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateRideDto } from './dto/create-ride.dto';
 import { PricingService } from './pricing.service';
 import { RouteDistanceService } from './route-distance.service';
+import { settleRiderWalletRidePayment } from './rider-wallet-settlement';
 
 const ACTIVE_RIDE_STATUSES: RideStatus[] = [
   RideStatus.REQUESTED,
@@ -952,12 +953,6 @@ export class RidesService {
         );
       }
 
-      if (ride.paymentMethod === PaymentMethod.WALLET) {
-        throw new BadRequestException(
-          'الدفع من محفظة الراكب غير مفعّل بعد. اختر الدفع النقدي لهذه المرحلة.',
-        );
-      }
-
       if (ride.appliedCommissionPercent === null) {
         throw new ConflictException(
           'نسبة العمولة المحفوظة للرحلة غير متوفرة ولا يمكن تسويتها.',
@@ -1197,36 +1192,48 @@ export class RidesService {
         });
       }
 
-      // زر إنهاء الرحلة يتضمن إقرار السائق باستلام كامل المبلغ النقدي.
-      // الدفع وسجل التدقيق والعمولة والرحلة تُحفظ في المعاملة نفسها.
+      // الدفع من المحفظة يُخصم داخل المعاملة نفسها مع إكمال الرحلة.
+      // الدفع النقدي يحتفظ بإقرار السائق الحالي دون أي تغيير في السياسة.
+      if (ride.paymentMethod === PaymentMethod.WALLET) {
+        await settleRiderWalletRidePayment(tx, {
+          riderId: ride.riderId,
+          rideId,
+          driverUserId,
+          amount: finalFare,
+          occurredAt: now,
+        });
+      }
+
       const payment = await tx.payment.create({
         data: {
           rideId,
           amount: finalFare,
-          method: PaymentMethod.CASH,
+          method: ride.paymentMethod,
           status: PaymentStatus.PAID,
           paidAt: now,
         },
       });
 
-      const paymentAuditMeta: Prisma.InputJsonObject = {
-        rideId,
-        driverProfileId: driver.id,
-        driverUserId,
-        amount: finalFare.toString(),
-        method: PaymentMethod.CASH,
-        confirmedAt: now.toISOString(),
-      };
+      if (ride.paymentMethod === PaymentMethod.CASH) {
+        const paymentAuditMeta: Prisma.InputJsonObject = {
+          rideId,
+          driverProfileId: driver.id,
+          driverUserId,
+          amount: finalFare.toString(),
+          method: PaymentMethod.CASH,
+          confirmedAt: now.toISOString(),
+        };
 
-      await tx.auditLog.create({
-        data: {
-          actorId: driverUserId,
-          action: 'CASH_PAYMENT_CONFIRMED',
-          entityType: 'Payment',
-          entityId: payment.id,
-          meta: paymentAuditMeta,
-        },
-      });
+        await tx.auditLog.create({
+          data: {
+            actorId: driverUserId,
+            action: 'CASH_PAYMENT_CONFIRMED',
+            entityType: 'Payment',
+            entityId: payment.id,
+            meta: paymentAuditMeta,
+          },
+        });
+      }
 
       await this.createOutboxEvent(
         tx,
@@ -1240,7 +1247,7 @@ export class RidesService {
           finalFare: finalFare.toString(),
           commissionAmount: commissionAmount.toString(),
           driverEarning: driverEarning.toString(),
-          paymentMethod: PaymentMethod.CASH,
+          paymentMethod: ride.paymentMethod,
           paymentStatus: PaymentStatus.PAID,
           paidAt: now.toISOString(),
           occurredAt: now.toISOString(),
