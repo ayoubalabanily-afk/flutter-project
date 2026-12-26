@@ -6,6 +6,7 @@ import {
   type OperationsDriver,
   type Paginated,
 } from "@/lib/admin-operations";
+import DriverStatementSection from "./driver-statement-section";
 
 const numberFormat = new Intl.NumberFormat("ar-LY");
 
@@ -64,6 +65,9 @@ export default function DriversWalletSection() {
   const [error, setError] = useState("");
 
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [selectedDriverId, setSelectedDriverId] = useState<string | null>(
+    null,
+  );
 
   useEffect(() => {
     let active = true;
@@ -154,221 +158,243 @@ export default function DriversWalletSection() {
   const totalPages = drivers?.pagination.totalPages ?? 0;
 
   return (
-    <section className="drivers-wallet-panel">
-      <div className="drivers-panel-heading">
-        <div>
-          <h2>السائقون وأرصدة المحافظ</h2>
-          <p>
-            متابعة الرصيد الفعلي والعمولات وحالة الحد الائتماني لكل سائق.
-          </p>
-        </div>
+    <>
+      <section className="drivers-wallet-panel" dir="rtl">
+        <div className="drivers-panel-heading">
+          <div>
+            <h2>السائقون وأرصدة المحافظ</h2>
+            <p>
+              متابعة الرصيد الفعلي والعمولات وحالة الحد الائتماني لكل سائق.
+            </p>
+          </div>
 
-        <button
-          type="button"
-          className="drivers-refresh-button"
-          onClick={refreshDrivers}
-          disabled={loading}
-        >
-          {loading ? "جارٍ التحديث..." : "تحديث القائمة"}
-        </button>
-      </div>
-
-      <form className="drivers-search-form" onSubmit={applySearch}>
-        <label className="drivers-search-field">
-          <span>البحث عن سائق</span>
-          <input
-            type="search"
-            value={searchInput}
-            onChange={(event) => setSearchInput(event.target.value)}
-            placeholder="الاسم أو رقم الهاتف"
-            maxLength={80}
-          />
-        </label>
-
-        <div className="drivers-search-actions">
           <button
-            type="submit"
-            className="drivers-primary-button"
+            type="button"
+            className="drivers-refresh-button"
+            onClick={refreshDrivers}
             disabled={loading}
           >
-            بحث
-          </button>
-
-          <button
-            type="button"
-            className="drivers-secondary-button"
-            onClick={resetSearch}
-            disabled={loading && !search && !searchInput}
-          >
-            إعادة ضبط
+            {loading ? "جارٍ التحديث..." : "تحديث القائمة"}
           </button>
         </div>
-      </form>
 
-      {error && (
-        <div className="drivers-error" role="alert">
-          <span>{error}</span>
-          <button type="button" onClick={refreshDrivers}>
-            إعادة المحاولة
-          </button>
-        </div>
-      )}
+        <form className="drivers-search-form" onSubmit={applySearch}>
+          <label className="drivers-search-field">
+            <span>البحث عن سائق</span>
+            <input
+              type="search"
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+              placeholder="الاسم أو رقم الهاتف"
+              maxLength={80}
+            />
+          </label>
 
-      <div className="drivers-wallet-note">
-        <strong>تنبيه مالي:</strong>
-        <span>
-          الرصيد الفعلي هو قيمة المحفظة المعتمدة. العمولات المستحقة والمحجوزة
-          معلومات توضيحية منفصلة ولا تُضاف مرة أخرى إلى الرصيد.
-        </span>
-      </div>
+          <div className="drivers-search-actions">
+            <button
+              type="submit"
+              className="drivers-primary-button"
+              disabled={loading}
+            >
+              بحث
+            </button>
 
-      <div className="drivers-table-wrapper">
-        <table className="drivers-wallet-table">
-          <thead>
-            <tr>
-              <th>السائق</th>
-              <th>حالة الحساب</th>
-              <th>الاتصال</th>
-              <th>الرصيد الفعلي</th>
-              <th>العمولات المستحقة</th>
-              <th>العمولات المحجوزة</th>
-              <th>حد الائتمان</th>
-              <th>الرحلات</th>
-              <th>تاريخ التسجيل</th>
-            </tr>
-          </thead>
+            <button
+              type="button"
+              className="drivers-secondary-button"
+              onClick={resetSearch}
+              disabled={loading && !search && !searchInput}
+            >
+              إعادة ضبط
+            </button>
+          </div>
+        </form>
 
-          <tbody>
-            {loading && !drivers && (
-              <tr>
-                <td colSpan={9} className="drivers-empty-cell">
-                  جارٍ تحميل بيانات السائقين...
-                </td>
-              </tr>
-            )}
+        {error && (
+          <div className="drivers-error" role="alert">
+            <span>{error}</span>
+            <button type="button" onClick={refreshDrivers}>
+              إعادة المحاولة
+            </button>
+          </div>
+        )}
 
-            {!loading && drivers?.items.length === 0 && (
-              <tr>
-                <td colSpan={9} className="drivers-empty-cell">
-                  لا توجد سجلات سائقين مطابقة للبحث.
-                </td>
-              </tr>
-            )}
-
-            {drivers?.items.map((driver) => (
-              <tr key={driver.id}>
-                <td>
-                  <div className="drivers-person-cell">
-                    <strong>
-                      {driver.user.fullName || "بدون اسم"}
-                    </strong>
-                    <small dir="ltr">{driver.user.phone}</small>
-                    <small className="drivers-id" dir="ltr">
-                      {driver.id}
-                    </small>
-                  </div>
-                </td>
-
-                <td>
-                  <span className="drivers-account-status">
-                    {driverStatus(driver.status)}
-                  </span>
-                </td>
-
-                <td>
-                  <span
-                    className={
-                      driver.isOnline
-                        ? "drivers-online-status online"
-                        : "drivers-online-status offline"
-                    }
-                  >
-                    {driver.isOnline ? "متصل" : "غير متصل"}
-                  </span>
-                </td>
-
-                <td>
-                  <strong
-                    className={
-                      Number(driver.walletBalance) < 0
-                        ? "drivers-balance negative"
-                        : "drivers-balance"
-                    }
-                  >
-                    {formatCurrency(driver.walletBalance)}
-                  </strong>
-                </td>
-
-                <td>
-                  <span className="drivers-money-value">
-                    {formatCurrency(driver.outstandingCommission)}
-                  </span>
-                </td>
-
-                <td>
-                  <span className="drivers-money-value">
-                    {formatCurrency(driver.reservedCommission)}
-                  </span>
-                </td>
-
-                <td>
-                  <div className="drivers-credit-cell">
-                    <span>{formatCurrency(driver.creditLimit)}</span>
-
-                    {driver.belowCreditLimit && (
-                      <strong className="drivers-credit-warning">
-                        تجاوز الحد
-                      </strong>
-                    )}
-                  </div>
-                </td>
-
-                <td>{formatNumber(driver.totalRides)}</td>
-
-                <td>{formatDate(driver.createdAt)}</td>
-              </tr>
-            ))}
-
-            {loading && drivers && (
-              <tr>
-                <td colSpan={9} className="drivers-loading-row">
-                  جارٍ تحديث القائمة...
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="drivers-pagination">
-        <span>
-          {drivers
-            ? `إجمالي السائقين: ${formatNumber(drivers.pagination.total)}`
-            : " "}
-        </span>
-
-        <div className="drivers-pagination-actions">
-          <button
-            type="button"
-            onClick={() => changePage(page - 1)}
-            disabled={loading || page <= 1}
-          >
-            السابق
-          </button>
-
+        <div className="drivers-wallet-note">
+          <strong>تنبيه مالي:</strong>
           <span>
-            صفحة {formatNumber(page)} من {formatNumber(totalPages)}
+            الرصيد الفعلي هو قيمة المحفظة المعتمدة. العمولات المستحقة
+            والمحجوزة معلومات توضيحية منفصلة ولا تُضاف مرة أخرى إلى الرصيد.
+          </span>
+        </div>
+
+        <div className="drivers-table-wrapper">
+          <table className="drivers-wallet-table">
+            <thead>
+              <tr>
+                <th>السائق</th>
+                <th>حالة الحساب</th>
+                <th>الاتصال</th>
+                <th>الرصيد الفعلي</th>
+                <th>العمولات المستحقة</th>
+                <th>العمولات المحجوزة</th>
+                <th>حد الائتمان</th>
+                <th>الرحلات</th>
+                <th>تاريخ التسجيل</th>
+                <th>كشف الحساب</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {loading && !drivers && (
+                <tr>
+                  <td colSpan={10} className="drivers-empty-cell">
+                    جارٍ تحميل بيانات السائقين...
+                  </td>
+                </tr>
+              )}
+
+              {!loading && drivers?.items.length === 0 && (
+                <tr>
+                  <td colSpan={10} className="drivers-empty-cell">
+                    لا توجد سجلات سائقين مطابقة للبحث.
+                  </td>
+                </tr>
+              )}
+
+              {drivers?.items.map((driver: OperationsDriver) => (
+                <tr key={driver.id}>
+                  <td>
+                    <div className="drivers-person-cell">
+                      <strong>
+                        {driver.user.fullName || "بدون اسم"}
+                      </strong>
+
+                      <small dir="ltr">{driver.user.phone}</small>
+
+                      <small className="drivers-id" dir="ltr">
+                        {driver.id}
+                      </small>
+                    </div>
+                  </td>
+
+                  <td>
+                    <span className="drivers-account-status">
+                      {driverStatus(driver.status)}
+                    </span>
+                  </td>
+
+                  <td>
+                    <span
+                      className={
+                        driver.isOnline
+                          ? "drivers-online-status online"
+                          : "drivers-online-status offline"
+                      }
+                    >
+                      {driver.isOnline ? "متصل" : "غير متصل"}
+                    </span>
+                  </td>
+
+                  <td>
+                    <strong
+                      className={
+                        Number(driver.walletBalance) < 0
+                          ? "drivers-balance negative"
+                          : "drivers-balance"
+                      }
+                    >
+                      {formatCurrency(driver.walletBalance)}
+                    </strong>
+                  </td>
+
+                  <td>
+                    <span className="drivers-money-value">
+                      {formatCurrency(driver.outstandingCommission)}
+                    </span>
+                  </td>
+
+                  <td>
+                    <span className="drivers-money-value">
+                      {formatCurrency(driver.reservedCommission)}
+                    </span>
+                  </td>
+
+                  <td>
+                    <div className="drivers-credit-cell">
+                      <span>{formatCurrency(driver.creditLimit)}</span>
+
+                      {driver.belowCreditLimit && (
+                        <strong className="drivers-credit-warning">
+                          تجاوز الحد
+                        </strong>
+                      )}
+                    </div>
+                  </td>
+
+                  <td>{formatNumber(driver.totalRides)}</td>
+
+                  <td>{formatDate(driver.createdAt)}</td>
+
+                  <td>
+                    <button
+                      type="button"
+                      className="drivers-statement-button"
+                      onClick={() => setSelectedDriverId(driver.id)}
+                    >
+                      عرض الكشف
+                    </button>
+                  </td>
+                </tr>
+              ))}
+
+              {loading && drivers && (
+                <tr>
+                  <td colSpan={10} className="drivers-loading-row">
+                    جارٍ تحديث القائمة...
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="drivers-pagination">
+          <span>
+            {drivers
+              ? `إجمالي السائقين: ${formatNumber(drivers.pagination.total)}`
+              : " "}
           </span>
 
-          <button
-            type="button"
-            onClick={() => changePage(page + 1)}
-            disabled={loading || page >= totalPages}
-          >
-            التالي
-          </button>
+          <div className="drivers-pagination-actions">
+            <button
+              type="button"
+              onClick={() => changePage(page - 1)}
+              disabled={loading || page <= 1}
+            >
+              السابق
+            </button>
+
+            <span>
+              صفحة {formatNumber(page)} من {formatNumber(totalPages)}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => changePage(page + 1)}
+              disabled={loading || page >= totalPages}
+            >
+              التالي
+            </button>
+          </div>
         </div>
-      </div>
+      </section>
+
+      {selectedDriverId && (
+        <DriverStatementSection
+          driverId={selectedDriverId}
+          onClose={() => setSelectedDriverId(null)}
+        />
+      )}
 
       <style jsx>{`
         .drivers-wallet-panel {
@@ -412,6 +438,7 @@ export default function DriversWalletSection() {
           font-size: 12px;
           font-weight: 700;
           white-space: nowrap;
+          cursor: pointer;
         }
 
         .drivers-refresh-button,
@@ -509,7 +536,7 @@ export default function DriversWalletSection() {
 
         .drivers-wallet-table {
           width: 100%;
-          min-width: 1120px;
+          min-width: 1250px;
           border-collapse: collapse;
           text-align: right;
           font-size: 12px;
@@ -613,6 +640,24 @@ export default function DriversWalletSection() {
           font-size: 10px;
         }
 
+        .drivers-statement-button {
+          min-height: 34px;
+          padding: 6px 12px;
+          border: 1px solid #b9dfda;
+          border-radius: 8px;
+          background: #eaf7f5;
+          color: #087f75;
+          font-size: 11px;
+          font-weight: 700;
+          white-space: nowrap;
+          cursor: pointer;
+          transition: background 0.15s ease;
+        }
+
+        .drivers-statement-button:hover {
+          background: #d8efeb;
+        }
+
         .drivers-empty-cell,
         .drivers-loading-row {
           padding: 30px 12px !important;
@@ -646,6 +691,7 @@ export default function DriversWalletSection() {
           color: #087f75;
           font-size: 11px;
           font-weight: 700;
+          cursor: pointer;
         }
 
         .drivers-pagination-actions button:disabled {
@@ -673,6 +719,7 @@ export default function DriversWalletSection() {
           color: #9b1c12;
           font-weight: 700;
           white-space: nowrap;
+          cursor: pointer;
         }
 
         @media (max-width: 650px) {
@@ -717,6 +764,6 @@ export default function DriversWalletSection() {
           }
         }
       `}</style>
-    </section>
+    </>
   );
 }
