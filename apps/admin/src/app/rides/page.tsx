@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useState,
+  type FormEvent,
 } from "react";
 import { useRouter } from "next/navigation";
 
@@ -353,7 +354,6 @@ export default function RidesPage() {
 
   const [user, setUser] = useState<AdminUser | null>(null);
   const [checking, setChecking] = useState(true);
-
   const [menuOpen, setMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -364,8 +364,6 @@ export default function RidesPage() {
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [status, setStatus] = useState("ALL");
-  const [vehicleType, setVehicleType] = useState("ALL");
-  const [paymentStatus, setPaymentStatus] = useState("ALL");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
@@ -384,31 +382,21 @@ export default function RidesPage() {
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState("");
 
-  const [filtersOpen, setFiltersOpen] = useState(true);
-
   const beginListRequest = useCallback(() => {
     setLoading(true);
     setError("");
   }, []);
-
-  const refreshRides = useCallback(() => {
-    beginListRequest();
-    setReloadKey((current) => current + 1);
-  }, [beginListRequest]);
 
   useEffect(() => {
     let active = true;
 
     async function verifySession() {
       try {
-        const response = await fetch(
-          "/api/auth/admin/session",
-          {
-            method: "GET",
-            credentials: "same-origin",
-            cache: "no-store",
-          },
-        );
+        const response = await fetch("/api/auth/admin/session", {
+          method: "GET",
+          credentials: "same-origin",
+          cache: "no-store",
+        });
 
         const data = await response.json().catch(() => null);
 
@@ -453,15 +441,17 @@ export default function RidesPage() {
       params.set("search", appliedSearch.trim());
     }
 
-    if (status !== "ALL") params.set("status", status);
-    if (vehicleType !== "ALL") params.set("vehicleType", vehicleType);
-
-    if (paymentStatus !== "ALL") {
-      params.set("paymentStatus", paymentStatus);
+    if (status !== "ALL") {
+      params.set("status", status);
     }
 
-    if (dateFrom) params.set("dateFrom", dateFrom);
-    if (dateTo) params.set("dateTo", dateTo);
+    if (dateFrom) {
+      params.set("dateFrom", dateFrom);
+    }
+
+    if (dateTo) {
+      params.set("dateTo", dateTo);
+    }
 
     fetchRides(params, controller.signal)
       .then((result) => {
@@ -492,13 +482,29 @@ export default function RidesPage() {
     page,
     appliedSearch,
     status,
-    vehicleType,
-    paymentStatus,
     dateFrom,
     dateTo,
     reloadKey,
     selectedId,
   ]);
+
+  const applyFilters = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    beginListRequest();
+    setPage(1);
+    setAppliedSearch(search.trim());
+  };
+
+  const resetFilters = () => {
+    setSearch("");
+    setAppliedSearch("");
+    setStatus("ALL");
+    setDateFrom("");
+    setDateTo("");
+    setPage(1);
+    beginListRequest();
+    setReloadKey((current) => current + 1);
+  };
 
   const openDetails = async (rideId: string) => {
     setSelectedId(rideId);
@@ -516,37 +522,14 @@ export default function RidesPage() {
     }
   };
 
-  const resetFilters = () => {
-    setSearch("");
-    setAppliedSearch("");
-    setStatus("ALL");
-    setVehicleType("ALL");
-    setPaymentStatus("ALL");
-    setDateFrom("");
-    setDateTo("");
-    setPage(1);
-    beginListRequest();
-    setReloadKey((current) => current + 1);
-  };
-
-  const applySearch = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    beginListRequest();
-    setPage(1);
-    setAppliedSearch(search.trim());
-  };
-
   const logout = async () => {
     setLoggingOut(true);
 
     try {
-      const response = await fetch(
-        "/api/auth/admin/logout",
-        {
-          method: "POST",
-          credentials: "same-origin",
-        },
-      );
+      const response = await fetch("/api/auth/admin/logout", {
+        method: "POST",
+        credentials: "same-origin",
+      });
 
       if (!response.ok) {
         throw new Error("تعذر تسجيل الخروج.");
@@ -606,6 +589,7 @@ export default function RidesPage() {
       />
 
       <aside
+        id="admin-navigation"
         className={`dashboard-sidebar ${menuOpen ? "sidebar-open" : ""}`}
         aria-hidden={!menuOpen}
       >
@@ -619,6 +603,7 @@ export default function RidesPage() {
             <span className="brand-mark">م</span>
             <span>مشوار</span>
           </a>
+
           <button
             type="button"
             className="sidebar-close"
@@ -649,10 +634,12 @@ export default function RidesPage() {
 
         <div className="sidebar-footer">
           <div className="admin-avatar">م</div>
+
           <div className="admin-identity">
             <strong>{user.fullName || "مشرف الإدارة"}</strong>
             <span>مدير النظام</span>
           </div>
+
           <button
             type="button"
             className="logout-button"
@@ -680,7 +667,7 @@ export default function RidesPage() {
               <span />
             </button>
 
-            <form className="global-search" onSubmit={applySearch}>
+            <form className="global-search" onSubmit={applyFilters}>
               <span className="search-icon">⌕</span>
               <input
                 value={search}
@@ -706,182 +693,82 @@ export default function RidesPage() {
         </header>
 
         <div className="page-heading">
-          <div>
-            <div className="eyebrow">إدارة التشغيل</div>
-            <h1>إدارة الرحلات</h1>
-            <p>
-              متابعة سجل الرحلات والاطلاع على بيانات الركاب والسائقين
-              والتسعير والدفع.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            className="refresh-button"
-            onClick={refreshRides}
-            disabled={loading}
-          >
-            <span>↻</span>
-            {loading ? "جارٍ التحديث..." : "تحديث البيانات"}
-          </button>
+          <h1>إدارة الرحلات</h1>
         </div>
 
-        <section className="summary-strip">
-          <div className="summary-card">
-            <span className="summary-icon">▤</span>
-            <div>
-              <span className="summary-label">نتائج البحث</span>
-              <strong>{formatNumber(pagination.total)}</strong>
-            </div>
-          </div>
+        <form className="filters-row" onSubmit={applyFilters}>
+          <label className="filter-field search-field">
+            <span>البحث</span>
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="رقم الرحلة أو الهاتف"
+              maxLength={120}
+            />
+          </label>
 
-          <div className="summary-card">
-            <span className="summary-icon">▦</span>
-            <div>
-              <span className="summary-label">الصفحة الحالية</span>
-              <strong>{formatNumber(page)}</strong>
-            </div>
-          </div>
-
-          <div className="summary-card">
-            <span className="summary-icon">▧</span>
-            <div>
-              <span className="summary-label">عدد الصفحات</span>
-              <strong>{formatNumber(pagination.totalPages)}</strong>
-            </div>
-          </div>
-        </section>
-
-        <section className="filters-panel">
-          <button
-            type="button"
-            className="filters-heading"
-            onClick={() => setFiltersOpen((value) => !value)}
-            aria-expanded={filtersOpen}
-          >
-            <span>
-              <strong>البحث والتصفية</strong>
-              <small>تحديد الرحلات المطلوبة من السجل</small>
-            </span>
-            <span className="filters-toggle">
-              {filtersOpen ? "−" : "+"}
-            </span>
-          </button>
-
-          {filtersOpen && (
-            <form
-              className="filters-grid"
-              onSubmit={applySearch}
+          <label className="filter-field">
+            <span>الحالة</span>
+            <select
+              value={status}
+              onChange={(event) => setStatus(event.target.value)}
             >
-              <label className="field">
-                <span>حالة الرحلة</span>
-                <select
-                  value={status}
-                  onChange={(event) => {
-                    beginListRequest();
-                    setStatus(event.target.value);
-                    setPage(1);
-                  }}
-                >
-                  <option value="ALL">كل الحالات</option>
-                  <option value="REQUESTED">بانتظار سائق</option>
-                  <option value="ACCEPTED">تم القبول</option>
-                  <option value="DRIVER_ARRIVED">السائق وصل</option>
-                  <option value="IN_PROGRESS">جارية</option>
-                  <option value="COMPLETED">مكتملة</option>
-                  <option value="CANCELLED_BY_RIDER">ألغيت بواسطة الراكب</option>
-                  <option value="CANCELLED_BY_DRIVER">ألغيت بواسطة السائق</option>
-                  <option value="NO_DRIVERS_FOUND">بلا سائقين</option>
-                </select>
-              </label>
+              <option value="ALL">كل الحالات</option>
+              {Object.entries(statusLabels).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
 
-              <label className="field">
-                <span>نوع المركبة</span>
-                <select
-                  value={vehicleType}
-                  onChange={(event) => {
-                    beginListRequest();
-                    setVehicleType(event.target.value);
-                    setPage(1);
-                  }}
-                >
-                  <option value="ALL">كل الأنواع</option>
-                  <option value="ECONOMY">اقتصادية</option>
-                  <option value="COMFORT">مريحة</option>
-                  <option value="FAMILY">عائلية</option>
-                  <option value="WOMEN">نسائية</option>
-                  <option value="GOODS">نقل بضائع</option>
-                  <option value="MOTORCYCLE">دراجة نارية</option>
-                </select>
-              </label>
+          <label className="filter-field">
+            <span>من تاريخ</span>
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(event) => setDateFrom(event.target.value)}
+            />
+          </label>
 
-              <label className="field">
-                <span>حالة الدفع</span>
-                <select
-                  value={paymentStatus}
-                  onChange={(event) => {
-                    beginListRequest();
-                    setPaymentStatus(event.target.value);
-                    setPage(1);
-                  }}
-                >
-                  <option value="ALL">كل الحالات</option>
-                  <option value="PENDING">قيد الانتظار</option>
-                  <option value="PAID">مدفوع</option>
-                  <option value="FAILED">فشل الدفع</option>
-                </select>
-              </label>
+          <label className="filter-field">
+            <span>إلى تاريخ</span>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(event) => setDateTo(event.target.value)}
+              min={dateFrom || undefined}
+            />
+          </label>
 
-              <label className="field">
-                <span>من تاريخ</span>
-                <input
-                  type="date"
-                  value={dateFrom}
-                  onChange={(event) => {
-                    beginListRequest();
-                    setDateFrom(event.target.value);
-                    setPage(1);
-                  }}
-                />
-              </label>
+          <div className="filter-actions">
+            <button
+              type="submit"
+              className="primary-button"
+              disabled={loading}
+            >
+              بحث
+            </button>
 
-              <label className="field">
-                <span>إلى تاريخ</span>
-                <input
-                  type="date"
-                  value={dateTo}
-                  min={dateFrom || undefined}
-                  onChange={(event) => {
-                    beginListRequest();
-                    setDateTo(event.target.value);
-                    setPage(1);
-                  }}
-                />
-              </label>
-
-              <div className="filter-actions">
-                <button type="submit" className="primary-button">
-                  بحث
-                </button>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={resetFilters}
-                >
-                  إعادة ضبط
-                </button>
-              </div>
-            </form>
-          )}
-        </section>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={resetFilters}
+            >
+              إعادة ضبط
+            </button>
+          </div>
+        </form>
 
         {error && (
           <div className="error-panel" role="alert">
             <span>{error}</span>
             <button
               type="button"
-              onClick={refreshRides}
-              className="secondary-button"
+              onClick={() => {
+                beginListRequest();
+                setReloadKey((current) => current + 1);
+              }}
             >
               إعادة المحاولة
             </button>
@@ -889,213 +776,209 @@ export default function RidesPage() {
         )}
 
         <section className="workspace">
-          <div className="rides-list-panel">
+          <article className="rides-list-panel">
             <div className="panel-heading">
               <div>
                 <h2>سجل الرحلات</h2>
                 <p>
-                  {formatNumber(pagination.total)} نتيجة مطابقة
+                  {formatNumber(pagination.total)} رحلة
                 </p>
               </div>
+
               <span className="live-indicator">
-                <span />
-                بيانات مباشرة من الخادم
+                <span className="system-dot" />
+                بيانات النظام
               </span>
             </div>
 
-            {loading && (
+            {loading ? (
               <div className="empty-state">
                 <span className="loading-spinner" />
                 <strong>جارٍ تحميل الرحلات</strong>
-                <p>يرجى الانتظار حتى تكتمل قراءة البيانات.</p>
               </div>
-            )}
-
-            {!loading && !error && rides.length === 0 && (
+            ) : rides.length === 0 ? (
               <div className="empty-state">
-                <span className="empty-icon">▤</span>
+                <span className="empty-icon">⌕</span>
                 <strong>لا توجد رحلات مطابقة</strong>
                 <p>
-                  لا توجد نتائج وفق معايير البحث والتصفية الحالية.
+                  لا توجد نتائج للبحث أو الفلاتر الحالية.
                 </p>
+              </div>
+            ) : (
+              <div className="table-scroll">
+                <table className="rides-table">
+                  <thead>
+                    <tr>
+                      <th>الرحلة</th>
+                      <th>الحالة</th>
+                      <th>الراكب</th>
+                      <th>السائق</th>
+                      <th>السعر</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {rides.map((ride) => (
+                      <tr
+                        key={ride.id}
+                        className={
+                          selectedId === ride.id ? "selected-row" : ""
+                        }
+                        onClick={() => void openDetails(ride.id)}
+                        onKeyDown={(event) => {
+                          if (
+                            event.key === "Enter" ||
+                            event.key === " "
+                          ) {
+                            event.preventDefault();
+                            void openDetails(ride.id);
+                          }
+                        }}
+                        tabIndex={0}
+                        aria-label={`عرض تفاصيل الرحلة ${ride.id}`}
+                      >
+                        <td>
+                          <strong className="ride-reference">
+                            {ride.id}
+                          </strong>
+                          <span className="ride-route">
+                            <span>من:</span>{" "}
+                            {ride.pickupAddress || "غير محدد"}
+                          </span>
+                          <span className="ride-route">
+                            <span>إلى:</span>{" "}
+                            {ride.dropoffAddress || "غير محدد"}
+                          </span>
+                          <span className="ride-date">
+                            {formatDate(ride.requestedAt)}
+                          </span>
+                        </td>
+
+                        <td>
+                          <StatusBadge status={ride.status} />
+                        </td>
+
+                        <td>
+                          <strong>
+                            {ride.rider.fullName || "بدون اسم"}
+                          </strong>
+                          <span className="cell-subtext" dir="ltr">
+                            {ride.rider.phone}
+                          </span>
+                        </td>
+
+                        <td>
+                          {ride.driver ? (
+                            <>
+                              <strong>
+                                {ride.driver.user.fullName || "بدون اسم"}
+                              </strong>
+                              <span className="cell-subtext" dir="ltr">
+                                {ride.driver.user.phone}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="unassigned">
+                              لم يحدد بعد
+                            </span>
+                          )}
+                        </td>
+
+                        <td>
+                          <strong className="fare-value">
+                            {formatNumber(
+                              ride.finalFare ?? ride.estimatedFare,
+                            )}
+                          </strong>
+                          <span className="cell-subtext">د.ل</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
 
-            {!loading && rides.length > 0 && (
-              <>
-                <div className="table-scroll">
-                  <table className="rides-table">
-                    <thead>
-                      <tr>
-                        <th>الرحلة</th>
-                        <th>الحالة</th>
-                        <th>الراكب</th>
-                        <th>السائق</th>
-                        <th>السعر</th>
-                      </tr>
-                    </thead>
+            <div className="pagination">
+              <span>
+                إجمالي النتائج: {formatNumber(pagination.total)}
+              </span>
 
-                    <tbody>
-                      {rides.map((ride) => (
-                        <tr
-                          key={ride.id}
-                          className={
-                            selectedId === ride.id
-                              ? "selected-row"
-                              : ""
-                          }
-                          onClick={() => void openDetails(ride.id)}
-                          tabIndex={0}
-                          onKeyDown={(event) => {
-                            if (
-                              event.key === "Enter" ||
-                              event.key === " "
-                            ) {
-                              event.preventDefault();
-                              void openDetails(ride.id);
-                            }
-                          }}
-                        >
-                          <td>
-                            <strong className="ride-reference" dir="ltr">
-                              #{ride.id.slice(0, 8)}
-                            </strong>
-                            <span className="ride-route">
-                              {ride.pickupAddress || "—"}
-                              <span> ← </span>
-                              {ride.dropoffAddress || "—"}
-                            </span>
-                            <span className="ride-date">
-                              {formatDate(ride.requestedAt)}
-                            </span>
-                          </td>
+              <div className="pagination-controls">
+                <button
+                  type="button"
+                  disabled={loading || page <= 1}
+                  onClick={() => {
+                    beginListRequest();
+                    setPage((current) => Math.max(1, current - 1));
+                  }}
+                >
+                  السابق
+                </button>
 
-                          <td>
-                            <StatusBadge status={ride.status} />
-                          </td>
+                <strong>
+                  {formatNumber(page)} من{" "}
+                  {formatNumber(pagination.totalPages)}
+                </strong>
 
-                          <td>
-                            <strong>
-                              {ride.rider?.fullName || "بدون اسم"}
-                            </strong>
-                            <span className="cell-subtext" dir="ltr">
-                              {ride.rider?.phone || "—"}
-                            </span>
-                          </td>
-
-                          <td>
-                            {ride.driver ? (
-                              <>
-                                <strong>
-                                  {ride.driver.user?.fullName || "بدون اسم"}
-                                </strong>
-                                <span className="cell-subtext" dir="ltr">
-                                  {ride.driver.user?.phone || "—"}
-                                </span>
-                              </>
-                            ) : (
-                              <span className="unassigned">
-                                لم يُعيّن
-                              </span>
-                            )}
-                          </td>
-
-                          <td>
-                            <strong className="fare-value">
-                              {formatNumber(ride.estimatedFare)}
-                            </strong>
-                            <span className="cell-subtext">د.ل</span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="pagination">
-                  <span>
-                    عرض {formatNumber(rides.length)} من أصل{" "}
-                    {formatNumber(pagination.total)}
-                  </span>
-
-                  <div className="pagination-controls">
-                    <button
-                      type="button"
-                      disabled={page <= 1 || loading}
-                      onClick={() => {
-                        beginListRequest();
-                        setPage((current) => Math.max(1, current - 1));
-                      }}
-                    >
-                      السابق
-                    </button>
-
-                    <strong>
-                      {formatNumber(page)} /{" "}
-                      {formatNumber(pagination.totalPages)}
-                    </strong>
-
-                    <button
-                      type="button"
-                      disabled={
-                        page >= pagination.totalPages ||
-                        pagination.totalPages === 0 ||
-                        loading
-                      }
-                      onClick={() => {
-                        beginListRequest();
-                        setPage((current) =>
-                          Math.min(
-                            pagination.totalPages,
-                            current + 1,
-                          ),
-                        );
-                      }}
-                    >
-                      التالي
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
+                <button
+                  type="button"
+                  disabled={
+                    loading ||
+                    pagination.totalPages === 0 ||
+                    page >= pagination.totalPages
+                  }
+                  onClick={() => {
+                    beginListRequest();
+                    setPage((current) => current + 1);
+                  }}
+                >
+                  التالي
+                </button>
+              </div>
+            </div>
+          </article>
 
           <aside className="details-panel">
-            <div className="panel-heading details-heading">
+            <div className="panel-heading">
               <div>
                 <h2>تفاصيل الرحلة</h2>
-                <p>اختر رحلة من السجل لعرض بياناتها</p>
+                <p>بيانات الرحلة المحددة</p>
               </div>
-              <span className="details-icon">⌁</span>
+
+              <span className="details-icon">⌕</span>
             </div>
 
-            {detailsLoading && (
+            {detailsLoading ? (
               <div className="details-empty">
                 <span className="loading-spinner" />
-                <p>جارٍ تحميل تفاصيل الرحلة...</p>
+                <strong>جارٍ تحميل التفاصيل</strong>
               </div>
-            )}
-
-            {detailsError && (
-              <div className="error-panel" role="alert">
-                {detailsError}
-              </div>
-            )}
-
-            {!detailsLoading && !detailsError && !selected && (
+            ) : detailsError ? (
               <div className="details-empty">
-                <span className="empty-icon">⌕</span>
-                <strong>لا توجد رحلة محددة</strong>
+                <strong>تعذر تحميل التفاصيل</strong>
+                <p>{detailsError}</p>
+                {selectedId && (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => void openDetails(selectedId)}
+                  >
+                    إعادة المحاولة
+                  </button>
+                )}
+              </div>
+            ) : !selected ? (
+              <div className="details-empty">
+                <span className="empty-icon">▤</span>
+                <strong>اختر رحلة من الجدول</strong>
                 <p>
-                  اضغط على أي رحلة من الجدول لعرض تفاصيلها هنا.
+                  ستظهر هنا معلومات الراكب والسائق والسعر وتوقيتات الرحلة.
                 </p>
               </div>
-            )}
-
-            {selected && !detailsLoading && (
+            ) : (
               <div className="details-content">
                 <div className="selected-ride-header">
-                  <span className="detail-label">رقم الرحلة</span>
                   <strong dir="ltr">{selected.id}</strong>
                   <StatusBadge status={selected.status} />
                   <span className="selected-date">
@@ -1103,21 +986,23 @@ export default function RidesPage() {
                   </span>
                 </div>
 
-                <h3>بيانات الرحلة</h3>
+                <h3>معلومات الرحلة</h3>
+
                 <div className="detail-grid">
                   <DetailItem
                     label="نوع المركبة"
-                    value={
-                      vehicleLabels[selected.vehicleType] ??
-                      selected.vehicleType
-                    }
+                    value={vehicleLabels[selected.vehicleType] ?? selected.vehicleType}
                   />
                   <DetailItem
-                    label="المسافة التقديرية"
+                    label="السعر التقديري"
+                    value={`${formatNumber(selected.estimatedFare)} د.ل`}
+                  />
+                  <DetailItem
+                    label="المسافة المقدرة"
                     value={`${formatNumber(selected.estimatedDistanceKm)} كم`}
                   />
                   <DetailItem
-                    label="المدة التقديرية"
+                    label="المدة المقدرة"
                     value={
                       selected.estimatedDurationMin === null
                         ? "—"
@@ -1125,98 +1010,80 @@ export default function RidesPage() {
                     }
                   />
                   <DetailItem
-                    label="المسافة الفعلية"
-                    value={
-                      selected.actualDistanceKm === null
-                        ? "—"
-                        : `${formatNumber(selected.actualDistanceKm)} كم`
-                    }
+                    label="السعر النهائي"
+                    value={`${formatNumber(selected.finalFare)} د.ل`}
                   />
                   <DetailItem
-                    label="المدة الفعلية"
+                    label="طريقة الدفع"
                     value={
-                      selected.actualDurationMin === null
-                        ? "—"
-                        : `${formatNumber(selected.actualDurationMin)} دقيقة`
+                      paymentMethodLabels[selected.paymentMethod] ??
+                      selected.paymentMethod
                     }
                   />
                 </div>
 
-                <h3>مسار الرحلة</h3>
+                <h3>الموقع</h3>
+
                 <div className="detail-grid">
                   <DetailItem
                     label="نقطة الانطلاق"
-                    value={selected.pickupAddress || "—"}
+                    value={selected.pickupAddress || "غير محدد"}
                   />
                   <DetailItem
                     label="الوجهة"
-                    value={selected.dropoffAddress || "—"}
-                  />
-                  <DetailItem
-                    label="إحداثيات الانطلاق"
-                    value={`${formatNumber(selected.pickupLat)}, ${formatNumber(selected.pickupLng)}`}
-                    direction="ltr"
-                  />
-                  <DetailItem
-                    label="إحداثيات الوصول"
-                    value={`${formatNumber(selected.dropoffLat)}, ${formatNumber(selected.dropoffLng)}`}
-                    direction="ltr"
+                    value={selected.dropoffAddress || "غير محدد"}
                   />
                 </div>
 
-                <h3>الراكب والسائق</h3>
+                <h3>الراكب</h3>
+
                 <div className="detail-grid">
                   <DetailItem
-                    label="اسم الراكب"
-                    value={selected.rider?.fullName || "بدون اسم"}
+                    label="الاسم"
+                    value={selected.rider.fullName || "بدون اسم"}
                   />
                   <DetailItem
-                    label="هاتف الراكب"
-                    value={selected.rider?.phone || "—"}
+                    label="رقم الهاتف"
+                    value={selected.rider.phone}
                     direction="ltr"
                   />
                   <DetailItem
-                    label="حالة حساب الراكب"
-                    value={selected.rider?.status || "—"}
-                  />
-                  <DetailItem
-                    label="اسم السائق"
-                    value={
-                      selected.driver?.user?.fullName || "لم يُعيّن"
-                    }
-                  />
-                  <DetailItem
-                    label="هاتف السائق"
-                    value={selected.driver?.user?.phone || "—"}
-                    direction="ltr"
-                  />
-                  <DetailItem
-                    label="حالة السائق"
-                    value={selected.driver?.status || "—"}
+                    label="حالة الحساب"
+                    value={selected.rider.status}
                   />
                 </div>
 
-                {selected.driver && (
-                  <>
-                    <h3>مركبات السائق النشطة</h3>
+                <h3>السائق</h3>
 
-                    {selected.driver.vehicles.length === 0 ? (
-                      <p className="muted-message">
-                        لا توجد مركبات نشطة مرتبطة بالسائق.
-                      </p>
-                    ) : (
+                {selected.driver ? (
+                  <>
+                    <div className="detail-grid">
+                      <DetailItem
+                        label="الاسم"
+                        value={selected.driver.user.fullName || "بدون اسم"}
+                      />
+                      <DetailItem
+                        label="رقم الهاتف"
+                        value={selected.driver.user.phone}
+                        direction="ltr"
+                      />
+                      <DetailItem
+                        label="حالة السائق"
+                        value={selected.driver.status}
+                      />
+                    </div>
+
+                    {selected.driver.vehicles.length > 0 && (
                       <div className="vehicle-list">
                         {selected.driver.vehicles.map((vehicle) => (
                           <div className="vehicle-card" key={vehicle.id}>
                             <strong>
-                              {vehicle.make} {vehicle.model} - {vehicle.year}
+                              {vehicle.make} {vehicle.model} ({vehicle.year})
                             </strong>
-                            <span>اللون: {vehicle.color || "—"}</span>
                             <span>
-                              رقم اللوحة: {vehicle.plateNumber || "—"}
+                              {vehicle.color} · {vehicle.plateNumber}
                             </span>
                             <span>
-                              النوع:{" "}
                               {vehicleLabels[vehicle.vehicleType] ??
                                 vehicle.vehicleType}
                             </span>
@@ -1225,120 +1092,70 @@ export default function RidesPage() {
                       </div>
                     )}
                   </>
+                ) : (
+                  <p className="muted-message">
+                    لم يتم تعيين سائق لهذه الرحلة.
+                  </p>
                 )}
 
-                <h3>تفاصيل التسعير</h3>
-                <div className="detail-grid">
-                  <DetailItem
-                    label="الأجرة التقديرية المعتمدة"
-                    value={`${formatNumber(selected.estimatedFare)} د.ل`}
-                  />
-                  <DetailItem
-                    label="السعر لكل كيلومتر وقت الطلب"
-                    value={
-                      selected.appliedPricePerKm === null
-                        ? "—"
-                        : `${formatNumber(selected.appliedPricePerKm)} د.ل`
-                    }
-                  />
-                  <DetailItem
-                    label="الحد الأدنى وقت الطلب"
-                    value={
-                      selected.appliedMinimumFare === null
-                        ? "—"
-                        : `${formatNumber(selected.appliedMinimumFare)} د.ل`
-                    }
-                  />
-                  <DetailItem
-                    label="نسبة العمولة وقت الطلب"
-                    value={
-                      selected.appliedCommissionPercent === null
-                        ? "—"
-                        : `${formatNumber(selected.appliedCommissionPercent)}٪`
-                    }
-                  />
-                  <DetailItem
-                    label="الأجرة النهائية المسجلة"
-                    value={
-                      selected.finalFare === null
-                        ? "—"
-                        : `${formatNumber(selected.finalFare)} د.ل`
-                    }
-                  />
-                  <DetailItem
-                    label="عمولة المنصة المسجلة"
-                    value={
-                      selected.commissionAmount === null
-                        ? "—"
-                        : `${formatNumber(selected.commissionAmount)} د.ل`
-                    }
-                  />
-                  <DetailItem
-                    label="مستحق السائق المسجل"
-                    value={
-                      selected.driverEarning === null
-                        ? "—"
-                        : `${formatNumber(selected.driverEarning)} د.ل`
-                    }
-                  />
-                </div>
-
                 <h3>الدفع</h3>
-                <div className="detail-grid">
-                  <DetailItem
-                    label="طريقة الدفع"
-                    value={
-                      paymentMethodLabels[selected.paymentMethod] ??
-                      selected.paymentMethod
-                    }
-                  />
-                  <DetailItem
-                    label="حالة الدفع"
-                    value={
-                      selected.payment
-                        ? paymentStatusLabels[selected.payment.status] ??
-                          selected.payment.status
-                        : "لا يوجد سجل دفع"
-                    }
-                  />
-                  <DetailItem
-                    label="مبلغ الدفع المسجل"
-                    value={
-                      selected.payment
-                        ? `${formatNumber(selected.payment.amount)} د.ل`
-                        : "—"
-                    }
-                  />
-                  <DetailItem
-                    label="تاريخ الدفع"
-                    value={formatDate(selected.payment?.paidAt)}
-                  />
-                </div>
+
+                {selected.payment ? (
+                  <div className="detail-grid">
+                    <DetailItem
+                      label="المبلغ"
+                      value={`${formatNumber(selected.payment.amount)} د.ل`}
+                    />
+                    <DetailItem
+                      label="طريقة الدفع"
+                      value={
+                        paymentMethodLabels[selected.payment.method] ??
+                        selected.payment.method
+                      }
+                    />
+                    <DetailItem
+                      label="حالة الدفع"
+                      value={
+                        paymentStatusLabels[selected.payment.status] ??
+                        selected.payment.status
+                      }
+                    />
+                    <DetailItem
+                      label="تاريخ الدفع"
+                      value={formatDate(selected.payment.paidAt)}
+                    />
+                  </div>
+                ) : (
+                  <p className="muted-message">
+                    لا توجد عملية دفع مسجلة لهذه الرحلة.
+                  </p>
+                )}
 
                 <h3>التوقيتات</h3>
+
                 <div className="detail-grid">
                   <DetailItem
-                    label="وقت الطلب"
+                    label="طلب الرحلة"
                     value={formatDate(selected.requestedAt)}
                   />
                   <DetailItem
-                    label="وقت قبول السائق"
+                    label="قبول الرحلة"
                     value={formatDate(selected.acceptedAt)}
                   />
                   <DetailItem
-                    label="وقت وصول السائق"
+                    label="وصول السائق"
                     value={formatDate(selected.arrivedAt)}
                   />
                   <DetailItem
-                    label="وقت بدء الرحلة"
+                    label="بدء الرحلة"
                     value={formatDate(selected.startedAt)}
                   />
                   <DetailItem
-                    label="وقت إكمال الرحلة"
+                    label="اكتمال الرحلة"
                     value={formatDate(selected.completedAt)}
                   />
                   <DetailItem
-                    label="وقت الإلغاء"
+                    label="إلغاء الرحلة"
                     value={formatDate(selected.cancelledAt)}
                   />
                 </div>
@@ -1353,9 +1170,8 @@ export default function RidesPage() {
                 )}
 
                 <div className="read-only-notice">
-                  هذه الصفحة مخصصة للعرض والمراجعة فقط. لا تتوفر فيها
-                  عمليات تغيير حالة الرحلة أو تعديل الأسعار أو تنفيذ
-                  عمليات مالية.
+                  هذه الشاشة مخصصة للعرض والمتابعة فقط. لا يتم تعديل الرحلة
+                  أو تغيير حالتها من هنا.
                 </div>
               </div>
             )}
@@ -1363,60 +1179,74 @@ export default function RidesPage() {
         </section>
       </main>
 
-      <style jsx>{`
+      <style jsx global>{`
+        * {
+          box-sizing: border-box;
+        }
+
+        html,
+        body {
+          margin: 0;
+          min-height: 100%;
+          background: #f3f7f7;
+        }
+
+        body {
+          color: #173448;
+          font-family: "IBM Plex Sans Arabic", Arial, sans-serif;
+        }
+
         .rides-shell {
           min-height: 100vh;
           background: #f3f7f7;
           color: #173448;
-          font-family: "IBM Plex Sans Arabic", Arial, sans-serif;
-          overflow-x: hidden;
+          direction: rtl;
         }
 
         .rides-main {
-          min-height: 100vh;
           width: 100%;
-          padding: 24px 30px 36px;
-          box-sizing: border-box;
+          min-height: 100vh;
+          padding: 0 28px 28px;
+          margin: 0;
         }
 
         .topbar {
-          min-height: 62px;
+          min-height: 76px;
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 16px;
-          padding-bottom: 16px;
+          gap: 18px;
           border-bottom: 1px solid #e1eaea;
-          margin-bottom: 24px;
+          margin-bottom: 25px;
         }
 
         .topbar-start,
-        .topbar-end,
-        .topbar-user {
+        .topbar-end {
           display: flex;
           align-items: center;
-          gap: 14px;
+          gap: 15px;
+          min-width: 0;
         }
 
         .menu-button {
-          width: 42px;
-          height: 42px;
+          width: 40px;
+          height: 40px;
+          flex: 0 0 auto;
           display: flex;
           flex-direction: column;
-          align-items: center;
           justify-content: center;
+          align-items: center;
           gap: 5px;
-          border: 1px solid #e0e9e8;
-          border-radius: 12px;
+          border: 1px solid #e1eaea;
+          border-radius: 11px;
           background: #fff;
           cursor: pointer;
-          flex-shrink: 0;
         }
 
         .menu-button span {
-          width: 18px;
+          width: 17px;
           height: 2px;
-          border-radius: 3px;
+          border-radius: 2px;
           background: #173448;
         }
 
@@ -1426,15 +1256,16 @@ export default function RidesPage() {
           display: flex;
           align-items: center;
           gap: 9px;
-          padding: 0 13px;
-          background: #fff;
-          border: 1px solid #dbe5e4;
+          padding: 0 12px;
+          border: 1px solid #e1eaea;
           border-radius: 11px;
+          background: #fff;
         }
 
         .search-icon {
-          font-size: 23px;
-          color: #71848c;
+          color: #82919a;
+          font-size: 22px;
+          line-height: 1;
         }
 
         .global-search input {
@@ -1445,235 +1276,126 @@ export default function RidesPage() {
           background: transparent;
           color: #173448;
           font: inherit;
-          font-size: 13px;
+          font-size: 12px;
+        }
+
+        .global-search input::placeholder {
+          color: #91a0a7;
         }
 
         .system-status {
           display: inline-flex;
           align-items: center;
           gap: 8px;
-          padding: 7px 12px;
+          padding: 8px 12px;
+          border: 1px solid #dcece8;
           border-radius: 30px;
-          background: #dff1ef;
-          color: #075e57;
-          font-size: 12px;
+          background: #edf8f5;
+          color: #087f75;
+          font-size: 11px;
           white-space: nowrap;
         }
 
-        .system-dot,
-        .live-indicator span {
+        .system-dot {
           width: 7px;
           height: 7px;
+          display: inline-block;
+          flex: 0 0 auto;
           border-radius: 50%;
           background: #0ea394;
         }
 
         .topbar-user {
-          font-size: 13px;
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          color: #173448;
+          font-size: 12px;
+          font-weight: 600;
           white-space: nowrap;
         }
 
         .topbar-avatar,
         .admin-avatar {
-          width: 36px;
-          height: 36px;
+          width: 34px;
+          height: 34px;
           display: grid;
           place-items: center;
           border-radius: 50%;
-          background: #173448;
-          color: #fff;
+          background: #e2f1ef;
+          color: #087f75;
           font-weight: 700;
         }
 
         .page-heading {
-          display: flex;
-          justify-content: space-between;
-          align-items: flex-end;
-          gap: 18px;
-          margin-bottom: 22px;
+          margin-bottom: 19px;
         }
 
-        .eyebrow {
-          color: #087f75;
-          font-size: 12px;
-          font-weight: 700;
-          margin-bottom: 7px;
-        }
-
-        h1 {
+        .page-heading h1 {
           margin: 0;
-          font-size: 27px;
+          color: #173448;
+          font-size: 26px;
           font-weight: 700;
           letter-spacing: 0;
         }
 
-        .page-heading p {
-          margin: 8px 0 0;
-          color: #71808b;
-          font-size: 13px;
-          line-height: 1.8;
-        }
-
-        button {
+        button,
+        input,
+        select {
           font-family: inherit;
         }
 
-        .refresh-button,
-        .primary-button {
-          min-height: 40px;
-          padding: 9px 16px;
-          border: 1px solid #087f75;
-          border-radius: 10px;
-          background: #087f75;
-          color: #fff;
-          font-size: 13px;
-          font-weight: 700;
-          cursor: pointer;
-          white-space: nowrap;
-        }
-
-        .refresh-button span {
-          margin-left: 7px;
-          font-size: 18px;
-        }
-
         button:disabled {
-          opacity: 0.55;
+          opacity: 0.5;
           cursor: not-allowed;
         }
 
-        .summary-strip {
-          display: grid;
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 14px;
-          margin-bottom: 18px;
-        }
-
-        .summary-card {
-          min-height: 86px;
+        .filters-row {
           display: flex;
-          align-items: center;
-          gap: 14px;
-          padding: 16px 18px;
-          background: #fff;
-          border: 1px solid #e6eded;
-          border-radius: 16px;
-          box-shadow: 0 1px 2px #1734480a, 0 8px 24px #1734480f;
-        }
-
-        .summary-icon {
-          width: 43px;
-          height: 43px;
-          display: grid;
-          place-items: center;
-          border-radius: 13px;
-          background: #e4f3f1;
-          color: #087f75;
-          font-size: 22px;
-        }
-
-        .summary-label {
-          display: block;
-          margin-bottom: 5px;
-          color: #71808b;
-          font-size: 12px;
-        }
-
-        .summary-card strong {
-          font-size: 22px;
-          font-weight: 700;
-        }
-
-        .filters-panel,
-        .rides-list-panel,
-        .details-panel {
-          background: #fff;
-          border: 1px solid #e6eded;
-          border-radius: 16px;
-          box-shadow: 0 1px 2px #1734480a, 0 8px 24px #1734480f;
-        }
-
-        .filters-panel {
-          margin-bottom: 18px;
-          padding: 17px 19px;
-        }
-
-        .filters-heading {
-          width: 100%;
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          padding: 0;
-          border: 0;
-          background: transparent;
-          text-align: right;
-          cursor: pointer;
-          color: #173448;
-        }
-
-        .filters-heading strong {
-          display: block;
-          font-size: 15px;
-        }
-
-        .filters-heading small {
-          display: block;
-          margin-top: 4px;
-          color: #71808b;
-          font-size: 11px;
-        }
-
-        .filters-toggle {
-          width: 30px;
-          height: 30px;
-          display: grid;
-          place-items: center;
-          border-radius: 9px;
-          background: #e4f3f1;
-          color: #087f75;
-          font-size: 20px;
-        }
-
-        .filters-grid {
-          display: grid;
-          grid-template-columns: repeat(5, minmax(125px, 1fr)) auto;
           align-items: end;
-          gap: 12px;
-          margin-top: 17px;
-          padding-top: 16px;
-          border-top: 1px solid #edf1f1;
+          flex-wrap: wrap;
+          gap: 16px;
+          margin-bottom: 19px;
+          padding: 17px 19px;
+          border: 1px solid #e6eded;
+          border-radius: 16px;
+          background: #fff;
+          box-shadow: 0 1px 2px #1734480a, 0 8px 24px #1734480f;
         }
 
-        .field {
+        .filter-field {
+          min-width: 145px;
+          flex: 1 1 145px;
           display: grid;
           gap: 7px;
-          min-width: 0;
         }
 
-        .field > span {
+        .filter-field.search-field {
+          flex: 2 1 220px;
+        }
+
+        .filter-field > span {
           color: #526675;
           font-size: 11px;
           font-weight: 700;
         }
 
-        .field input,
-        .field select {
+        .filter-field input,
+        .filter-field select {
           width: 100%;
-          min-width: 0;
           height: 40px;
-          box-sizing: border-box;
+          min-width: 0;
           padding: 8px 10px;
           border: 1px solid #dbe5e4;
           border-radius: 10px;
+          outline: none;
           background: #fff;
           color: #173448;
-          font-family: inherit;
           font-size: 12px;
-          outline: none;
         }
 
-        .field input:focus,
-        .field select:focus,
+        .filter-field input:focus,
+        .filter-field select:focus,
         .global-search:focus-within {
           border-color: #0ea394;
           box-shadow: 0 0 0 3px #0ea39418;
@@ -1681,26 +1403,36 @@ export default function RidesPage() {
 
         .filter-actions {
           display: flex;
+          align-items: center;
           gap: 7px;
         }
 
+        .primary-button,
         .secondary-button {
           min-height: 40px;
-          padding: 8px 13px;
-          border: 1px solid #dbe5e4;
+          padding: 8px 16px;
           border-radius: 10px;
-          background: #fff;
-          color: #173448;
           font-size: 12px;
           font-weight: 700;
           cursor: pointer;
           white-space: nowrap;
         }
 
+        .primary-button {
+          border: 1px solid #087f75;
+          background: #087f75;
+          color: #fff;
+        }
+
+        .secondary-button {
+          border: 1px solid #dbe5e4;
+          background: #fff;
+          color: #173448;
+        }
+
         .workspace {
-          display: grid;
-          grid-template-columns: minmax(0, 1.8fr) minmax(290px, 0.85fr);
-          align-items: start;
+          display: flex;
+          align-items: flex-start;
           gap: 16px;
         }
 
@@ -1708,13 +1440,25 @@ export default function RidesPage() {
         .details-panel {
           min-width: 0;
           overflow: hidden;
+          border: 1px solid #e6eded;
+          border-radius: 16px;
+          background: #fff;
+          box-shadow: 0 1px 2px #1734480a, 0 8px 24px #1734480f;
+        }
+
+        .rides-list-panel {
+          flex: 3 1 460px;
+        }
+
+        .details-panel {
+          flex: 1 1 260px;
         }
 
         .panel-heading {
           min-height: 72px;
           display: flex;
-          justify-content: space-between;
           align-items: center;
+          justify-content: space-between;
           gap: 12px;
           padding: 15px 18px;
           border-bottom: 1px solid #edf1f1;
@@ -1808,6 +1552,7 @@ export default function RidesPage() {
         .ride-reference {
           direction: ltr;
           text-align: right;
+          overflow-wrap: anywhere;
         }
 
         .ride-route {
@@ -1881,10 +1626,10 @@ export default function RidesPage() {
 
         .pagination {
           display: flex;
-          justify-content: space-between;
           align-items: center;
-          gap: 12px;
+          justify-content: space-between;
           flex-wrap: wrap;
+          gap: 12px;
           padding: 14px 17px;
           border-top: 1px solid #edf1f1;
           color: #71808b;
@@ -1952,10 +1697,10 @@ export default function RidesPage() {
           border: 2px solid #d8e9e6;
           border-top-color: #087f75;
           border-radius: 50%;
-          animation: spin 0.8s linear infinite;
+          animation: rides-spin 0.8s linear infinite;
         }
 
-        @keyframes spin {
+        @keyframes rides-spin {
           to {
             transform: rotate(360deg);
           }
@@ -2027,6 +1772,7 @@ export default function RidesPage() {
         .vehicle-list {
           display: grid;
           gap: 9px;
+          margin-top: 10px;
         }
 
         .vehicle-card {
@@ -2047,6 +1793,7 @@ export default function RidesPage() {
         .muted-message {
           color: #71808b;
           font-size: 11px;
+          line-height: 1.8;
         }
 
         .cancel-reason {
@@ -2070,8 +1817,9 @@ export default function RidesPage() {
 
         .error-panel {
           display: flex;
-          justify-content: space-between;
           align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap;
           gap: 12px;
           margin-bottom: 15px;
           padding: 13px;
@@ -2080,6 +1828,15 @@ export default function RidesPage() {
           background: #fff0ef;
           color: #a52a22;
           font-size: 12px;
+        }
+
+        .error-panel button {
+          padding: 7px 11px;
+          border: 1px solid #e9c4c0;
+          border-radius: 8px;
+          background: #fff;
+          color: #a52a22;
+          cursor: pointer;
         }
 
         .menu-backdrop {
@@ -2109,7 +1866,6 @@ export default function RidesPage() {
           flex-direction: column;
           overflow-y: auto;
           padding: 18px 14px;
-          box-sizing: border-box;
           background: linear-gradient(180deg, #14364a, #0d2433);
           color: #fff;
           box-shadow: -15px 0 45px #071c2a25;
@@ -2239,23 +1995,23 @@ export default function RidesPage() {
           font-family: "IBM Plex Sans Arabic", Arial, sans-serif;
         }
 
-        @media (max-width: 1150px) {
-          .filters-grid {
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-          }
-
-          .workspace {
-            grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.9fr);
-          }
+        button:focus-visible,
+        a:focus-visible,
+        input:focus-visible,
+        select:focus-visible {
+          outline: 2px solid #0ea394;
+          outline-offset: 2px;
         }
 
-        @media (max-width: 850px) {
-          .rides-main {
-            padding: 18px;
+        @media (max-width: 950px) {
+          .workspace {
+            flex-direction: column;
           }
 
-          .workspace {
-            grid-template-columns: 1fr;
+          .rides-list-panel,
+          .details-panel {
+            width: 100%;
+            flex: 1 1 auto;
           }
 
           .details-content {
@@ -2263,17 +2019,27 @@ export default function RidesPage() {
           }
         }
 
-        @media (max-width: 600px) {
+        @media (max-width: 650px) {
           .rides-main {
-            padding: 13px;
+            padding: 0 13px 18px;
           }
 
           .topbar {
-            align-items: flex-start;
+            min-height: 68px;
+            gap: 8px;
           }
 
+          .topbar-start,
           .topbar-end {
             gap: 7px;
+          }
+
+          .global-search {
+            width: min(230px, 43vw);
+          }
+
+          .global-search input {
+            font-size: 10px;
           }
 
           .topbar-user > span:last-child {
@@ -2282,56 +2048,30 @@ export default function RidesPage() {
 
           .system-status {
             padding: 6px 8px;
-            font-size: 10px;
+            font-size: 9px;
           }
 
-          .global-search {
-            width: min(230px, 48vw);
-          }
-
-          .global-search input {
-            font-size: 11px;
-          }
-
-          .page-heading {
-            align-items: flex-start;
-            flex-direction: column;
-          }
-
-          h1 {
+          .page-heading h1 {
             font-size: 23px;
           }
 
-          .summary-strip {
-            gap: 8px;
+          .filters-row {
+            gap: 11px;
+            padding: 13px;
           }
 
-          .summary-card {
-            min-height: 74px;
-            gap: 8px;
-            padding: 10px;
+          .filter-field {
+            min-width: calc(50% - 6px);
+            flex: 1 1 calc(50% - 6px);
           }
 
-          .summary-icon {
-            width: 33px;
-            height: 33px;
-            font-size: 17px;
-          }
-
-          .summary-label {
-            font-size: 10px;
-          }
-
-          .summary-card strong {
-            font-size: 17px;
-          }
-
-          .filters-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+          .filter-field.search-field {
+            min-width: 100%;
+            flex: 1 1 100%;
           }
 
           .filter-actions {
-            grid-column: 1 / -1;
+            width: 100%;
           }
 
           .filter-actions button {
@@ -2347,35 +2087,24 @@ export default function RidesPage() {
           }
 
           .detail-grid {
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
           }
         }
 
         @media (max-width: 380px) {
-          .filters-grid {
-            grid-template-columns: 1fr;
-          }
-
-          .summary-card {
-            flex-direction: column;
-            align-items: flex-start;
-          }
-
-          .summary-icon {
-            display: none;
+          .filter-field {
+            min-width: 100%;
+            flex-basis: 100%;
           }
 
           .detail-grid {
             grid-template-columns: 1fr;
           }
-        }
 
-        button:focus-visible,
-        a:focus-visible,
-        input:focus-visible,
-        select:focus-visible {
-          outline: 2px solid #0ea394;
-          outline-offset: 2px;
+          .pagination {
+            align-items: flex-start;
+            flex-direction: column;
+          }
         }
       `}</style>
     </div>
