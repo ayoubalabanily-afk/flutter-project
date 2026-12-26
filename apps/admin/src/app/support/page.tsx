@@ -448,10 +448,7 @@ export default function SupportPage() {
   }, [menuOpen]);
 
   useEffect(() => {
-    if (!selectedId || !user) {
-      setSelected(null);
-      return;
-    }
+    if (!selectedId || !user) return;
 
     const controller = new AbortController();
 
@@ -916,7 +913,6 @@ export default function SupportPage() {
 
                         <PriorityBadge priority={ticket.priority} />
                       </div>
-
                       <strong className="ticket-subject">
                         {ticket.subject}
                       </strong>
@@ -1833,7 +1829,6 @@ export default function SupportPage() {
           background: #e9f5f2;
           color: #087f75;
         }
-
         .status-progress {
           background: #eaf1fb;
           color: #416eaa;
