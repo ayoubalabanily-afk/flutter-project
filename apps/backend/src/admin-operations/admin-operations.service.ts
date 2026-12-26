@@ -1006,6 +1006,10 @@ export class AdminOperationsService {
     const pagination =
       this.normalizePagination(input);
 
+    const search = this.validateSearch(
+      input.search,
+    );
+
     if (input.driverId) {
       this.validateId(
         input.driverId,
@@ -1032,6 +1036,58 @@ export class AdminOperationsService {
                 ? { lte: input.dateTo }
                 : {}),
             },
+          }
+        : {}),
+
+      ...(search
+        ? {
+            OR: [
+              {
+                id: {
+                  contains: search,
+                  mode: 'insensitive',
+                },
+              },
+              {
+                rideId: {
+                  contains: search,
+                  mode: 'insensitive',
+                },
+              },
+              {
+                note: {
+                  contains: search,
+                  mode: 'insensitive',
+                },
+              },
+              {
+                driver: {
+                  is: {
+                    user: {
+                      is: {
+                        fullName: {
+                          contains: search,
+                          mode: 'insensitive',
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+              {
+                driver: {
+                  is: {
+                    user: {
+                      is: {
+                        phone: {
+                          contains: search,
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            ],
           }
         : {}),
     };
