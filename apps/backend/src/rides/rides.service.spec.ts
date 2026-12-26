@@ -12,6 +12,7 @@ import {
   PaymentStatus,
   Prisma,
   RideStatus,
+  RiderWalletTxType,
   UserStatus,
   WalletTxType,
 } from '@prisma/client';
@@ -97,6 +98,7 @@ describe('RidesService', () => {
       }),
       user: {
         findUnique: jest.fn(),
+        updateMany: jest.fn(),
       },
       ride: {
         findFirst: jest.fn(),
@@ -121,6 +123,9 @@ describe('RidesService', () => {
         create: jest.fn(),
       },
       walletTransaction: {
+        create: jest.fn(),
+      },
+      riderWalletTransaction: {
         create: jest.fn(),
       },
       payment: {
@@ -1207,7 +1212,9 @@ describe('RidesService', () => {
       expect(tx.walletTransaction.create).not.toHaveBeenCalled();
     });
 
-    it('rejects wallet payment because passenger wallet settlement is not enabled', async () => {
+    it('debits the rider wallet atomically and records the wallet payment when completing a wallet ride', async () => {
+      configureCompletion();
+
       tx.ride.findUnique.mockResolvedValue(
         createAssignedRide({
           status: RideStatus.IN_PROGRESS,
@@ -1215,12 +1222,96 @@ describe('RidesService', () => {
         }),
       );
 
+      tx.user.updateMany.mockResolvedValue({ count: 1 });
+      tx.user.findUnique.mockResolvedValue({
+        walletBalance: decimal(15),
+      });
+      tx.riderWalletTransaction.create.mockResolvedValue({
+        id: 'rider-wallet-tx-1',
+      });
+
+      await service.completeRide(driverUserId, rideId);
+
+      expect(tx.user.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: riderId,
+          walletBalance: {
+            gte: decimal(5),
+          },
+        },
+        data: {
+          walletBalance: {
+            decrement: decimal(5),
+          },
+        },
+      });
+
+      expect(tx.riderWalletTransaction.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            riderId,
+            type: RiderWalletTxType.RIDE_PAYMENT,
+            amount: decimal(5),
+            balanceAfter: decimal(15),
+            rideId,
+            reference: rideId,
+            idempotencyKey: `ride-payment:${rideId}`,
+          }),
+        }),
+      );
+
+      expect(tx.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            actorId: driverUserId,
+            action: 'RIDER_WALLET_RIDE_PAYMENT_DEBITED',
+            entityType: 'RiderWalletTransaction',
+            entityId: 'rider-wallet-tx-1',
+          }),
+        }),
+      );
+
+      expect(tx.payment.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            rideId,
+            amount: decimal(5),
+            method: PaymentMethod.WALLET,
+            status: PaymentStatus.PAID,
+          }),
+        }),
+      );
+
+      expect(tx.auditLog.create).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'CASH_PAYMENT_CONFIRMED',
+          }),
+        }),
+      );
+    });
+
+    it('rejects wallet ride completion when the rider balance is insufficient', async () => {
+      configureCompletion();
+
+      tx.ride.findUnique.mockResolvedValue(
+        createAssignedRide({
+          status: RideStatus.IN_PROGRESS,
+          paymentMethod: PaymentMethod.WALLET,
+        }),
+      );
+
+      tx.user.updateMany.mockResolvedValue({ count: 0 });
+      tx.user.findUnique.mockResolvedValue({
+        id: riderId,
+      });
+
       await expect(
         service.completeRide(driverUserId, rideId),
       ).rejects.toThrow(BadRequestException);
 
+      expect(tx.riderWalletTransaction.create).not.toHaveBeenCalled();
       expect(tx.payment.create).not.toHaveBeenCalled();
-      expect(tx.walletTransaction.create).not.toHaveBeenCalled();
     });
 
     it('uses the saved estimated fare even when distance and pricing snapshots differ', async () => {
