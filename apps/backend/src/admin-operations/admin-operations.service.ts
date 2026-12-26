@@ -1,4 +1,3 @@
-
 import {
   BadRequestException,
   ForbiddenException,
@@ -1404,8 +1403,53 @@ export class AdminOperationsService {
         }),
       ]);
 
+    const actorIds = [
+      ...new Set(
+        items
+          .map((item) => item.actorId)
+          .filter(
+            (actorId): actorId is string =>
+              actorId !== null,
+          ),
+      ),
+    ];
+
+    const actors = actorIds.length > 0
+      ? await this.prisma.user.findMany({
+          where: {
+            id: {
+              in: actorIds,
+            },
+          },
+          select: {
+            id: true,
+            fullName: true,
+            phone: true,
+            role: true,
+          },
+        })
+      : [];
+
+    const actorsById = new Map(
+      actors.map((actor) => [
+        actor.id,
+        {
+          id: actor.id,
+          fullName: actor.fullName,
+          phone: actor.phone,
+          role: actor.role,
+        },
+      ]),
+    );
+
     return {
-      items,
+      items: items.map((item) => ({
+        ...item,
+        actor: item.actorId
+          ? actorsById.get(item.actorId) ?? null
+          : null,
+      })),
+
       pagination: {
         page: pagination.page,
         limit: pagination.limit,
