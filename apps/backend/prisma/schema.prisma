@@ -349,7 +349,7 @@ model VehicleChangeRequest {
   rejectionReason String?
   submittedAt     DateTime                   @default(now())
   reviewedAt      DateTime?
-  reviewedBy      String?
+  reviewedBy     String?
 
   approvedVehicleId String? @unique
 
@@ -637,6 +637,7 @@ model CommissionLedger {
 
   @@unique([rideId, type])
   @@index([driverId, createdAt])
+  @@index([driverId, type, createdAt])
   @@index([rideId, createdAt])
 }
 
