@@ -1,0 +1,356 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+
+import {
+  PaymentStatus,
+  WalletTxType,
+} from '@prisma/client';
+
+import { JwtAuthGuard } from '../auth/jwt.guard';
+import { AdminOperationsService } from './admin-operations.service';
+
+interface AuthenticatedRequest {
+  user: {
+    id: string;
+    role: string;
+  };
+}
+
+interface TopUpBody {
+  amount: string | number;
+  note: string;
+  reference?: string;
+  idempotencyKey: string;
+}
+
+@Controller('admin/operations')
+@UseGuards(JwtAuthGuard)
+export class AdminOperationsController {
+  constructor(
+    private readonly operations: AdminOperationsService,
+  ) {}
+
+  private parsePositiveInteger(
+    value: string | undefined,
+    fallback: number,
+    maximum = 100,
+  ): number {
+    if (
+      value === undefined ||
+      value.trim() === ''
+    ) {
+      return fallback;
+    }
+
+    const parsed = Number(value);
+
+    if (
+      !Number.isInteger(parsed) ||
+      parsed < 1 ||
+      parsed > maximum
+    ) {
+      throw new BadRequestException(
+        'قيمة الصفحة أو عدد النتائج غير صالحة',
+      );
+    }
+
+    return parsed;
+  }
+
+  private parseDate(
+    value: string | undefined,
+    fieldName: string,
+  ): Date | undefined {
+    if (
+      value === undefined ||
+      value.trim() === ''
+    ) {
+      return undefined;
+    }
+
+    const parsed = new Date(value);
+
+    if (Number.isNaN(parsed.getTime())) {
+      throw new BadRequestException(
+        `قيمة ${fieldName} غير صالحة`,
+      );
+    }
+
+    return parsed;
+  }
+
+  private parseEnum<T extends string>(
+    value: string | undefined,
+    allowedValues: readonly T[],
+    fieldName: string,
+  ): T | undefined {
+    if (
+      value === undefined ||
+      value.trim() === ''
+    ) {
+      return undefined;
+    }
+
+    if (!allowedValues.includes(value as T)) {
+      throw new BadRequestException(
+        `قيمة ${fieldName} غير صالحة`,
+      );
+    }
+
+    return value as T;
+  }
+
+  private parseDateRange(
+    dateFrom?: string,
+    dateTo?: string,
+  ) {
+    const from = this.parseDate(
+      dateFrom,
+      'تاريخ البداية',
+    );
+
+    const to = this.parseDate(
+      dateTo,
+      'تاريخ النهاية',
+    );
+
+    if (from && to && from > to) {
+      throw new BadRequestException(
+        'تاريخ البداية يجب ألا يكون بعد تاريخ النهاية',
+      );
+    }
+
+    return {
+      dateFrom: from,
+      dateTo: to,
+    };
+  }
+
+  private validateSearch(search?: string) {
+    if (
+      search !== undefined &&
+      search.length > 120
+    ) {
+      throw new BadRequestException(
+        'عبارة البحث طويلة جداً',
+      );
+    }
+
+    return search;
+  }
+
+  private validateId(value: string) {
+    if (
+      typeof value !== 'string' ||
+      value.trim().length === 0 ||
+      value.length > 128
+    ) {
+      throw new BadRequestException(
+        'المعرّف غير صالح',
+      );
+    }
+  }
+
+  @Get('overview')
+  getOverview(
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.operations.getOverview(
+      req.user.id,
+    );
+  }
+
+  @Get('cash-payments')
+  listCashPayments(
+    @Req() req: AuthenticatedRequest,
+    @Query('status') status?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const selectedStatus = this.parseEnum(
+      status,
+      Object.values(PaymentStatus),
+      'حالة الدفع',
+    );
+
+    const dates = this.parseDateRange(
+      dateFrom,
+      dateTo,
+    );
+
+    return this.operations.listCashPayments(
+      req.user.id,
+      {
+        status: selectedStatus,
+        ...dates,
+        search: this.validateSearch(search),
+        page: this.parsePositiveInteger(page, 1, 1000000),
+        limit: this.parsePositiveInteger(limit, 20),
+      },
+    );
+  }
+
+  @Get('drivers')
+  listDrivers(
+    @Req() req: AuthenticatedRequest,
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.operations.listDrivers(
+      req.user.id,
+      {
+        search: this.validateSearch(search),
+        page: this.parsePositiveInteger(page, 1, 1000000),
+        limit: this.parsePositiveInteger(limit, 20),
+      },
+    );
+  }
+
+  @Get('drivers/:id/statement')
+  getDriverStatement(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') driverId: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    this.validateId(driverId);
+
+    const dates = this.parseDateRange(
+      dateFrom,
+      dateTo,
+    );
+
+    return this.operations.getDriverStatement(
+      req.user.id,
+      driverId,
+      {
+        ...dates,
+        page: this.parsePositiveInteger(page, 1, 1000000),
+        limit: this.parsePositiveInteger(limit, 20),
+      },
+    );
+  }
+
+  @Get('wallet-transactions')
+  listWalletTransactions(
+    @Req() req: AuthenticatedRequest,
+    @Query('driverId') driverId?: string,
+    @Query('type') type?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    if (driverId) {
+      this.validateId(driverId);
+    }
+
+    const selectedType = this.parseEnum(
+      type,
+      Object.values(WalletTxType),
+      'نوع حركة المحفظة',
+    );
+
+    const dates = this.parseDateRange(
+      dateFrom,
+      dateTo,
+    );
+
+    return this.operations.listWalletTransactions(
+      req.user.id,
+      {
+        driverId,
+        type: selectedType,
+        ...dates,
+        search: this.validateSearch(search),
+        page: this.parsePositiveInteger(page, 1, 1000000),
+        limit: this.parsePositiveInteger(limit, 20),
+      },
+    );
+  }
+
+  @Post('drivers/:id/top-ups')
+  topUpDriverWallet(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') driverId: string,
+    @Body() body: TopUpBody,
+  ) {
+    this.validateId(driverId);
+
+    if (
+      !body ||
+      typeof body !== 'object' ||
+      Array.isArray(body)
+    ) {
+      throw new BadRequestException(
+        'بيانات شحن المحفظة غير صالحة',
+      );
+    }
+
+    return this.operations.topUpDriverWallet(
+      req.user.id,
+      driverId,
+      {
+        amount: body.amount,
+        note: body.note,
+        reference: body.reference,
+        idempotencyKey: body.idempotencyKey,
+      },
+    );
+  }
+
+  @Get('audit-logs')
+  listAuditLogs(
+    @Req() req: AuthenticatedRequest,
+    @Query('action') action?: string,
+    @Query('entityType') entityType?: string,
+    @Query('entityId') entityId?: string,
+    @Query('actorId') actorId?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const dates = this.parseDateRange(
+      dateFrom,
+      dateTo,
+    );
+
+    if (entityId) {
+      this.validateId(entityId);
+    }
+
+    if (actorId) {
+      this.validateId(actorId);
+    }
+
+    return this.operations.listAuditLogs(
+      req.user.id,
+      {
+        action,
+        entityType,
+        entityId,
+        actorId,
+        ...dates,
+        page: this.parsePositiveInteger(page, 1, 1000000),
+        limit: this.parsePositiveInteger(limit, 20),
+      },
+    );
+  }
+}
