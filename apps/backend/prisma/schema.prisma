@@ -119,6 +119,42 @@ enum VehicleType {
   MOTORCYCLE
 }
 
+enum SupportTicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_FOR_USER
+  RESOLVED
+  CLOSED
+}
+
+enum SupportTicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum SupportTicketCategory {
+  TRIPS
+  PAYMENTS
+  DRIVERS
+  ACCOUNT
+  SAFETY
+  LOST_AND_FOUND
+  GENERAL
+  OTHER
+}
+
+enum SupportRequesterType {
+  RIDER
+  DRIVER
+}
+
+enum SupportMessageAuthorType {
+  USER
+  ADMIN
+}
+
 // ───────────── المستخدمون ─────────────
 
 model User {
@@ -146,6 +182,10 @@ model User {
 
   reviewedDriverApplications DriverApplicationHistory[] @relation("DriverApplicationReviewer")
   reviewedVehicleChangeRequests VehicleChangeRequest[] @relation("VehicleChangeReviewer")
+
+  supportTickets          SupportTicket[]  @relation("SupportTicketRequester")
+  assignedSupportTickets SupportTicket[]  @relation("SupportTicketAssignee")
+  supportMessages         SupportMessage[] @relation("SupportMessageSender")
 
   @@index([status])
 }
@@ -403,6 +443,7 @@ model Ride {
   commissionLedger CommissionLedger[]
   ratings Rating[]
   trail   RideTrackPoint[]
+  supportTickets SupportTicket[]
 
   @@index([riderId, status])
   @@index([driverId, status])
@@ -419,6 +460,51 @@ model RideTrackPoint {
   ride Ride @relation(fields: [rideId], references: [id], onDelete: Cascade)
 
   @@index([rideId, recordedAt])
+}
+
+// ───────────── تذاكر الدعم والمحادثات ─────────────
+
+model SupportTicket {
+  id              String                @id @default(uuid())
+  requesterId     String
+  requesterType   SupportRequesterType
+  rideId          String?
+  assignedAdminId String?
+  subject         String
+  category        SupportTicketCategory @default(GENERAL)
+  priority        SupportTicketPriority @default(NORMAL)
+  status          SupportTicketStatus   @default(OPEN)
+  resolvedAt      DateTime?
+  closedAt        DateTime?
+  lastMessageAt   DateTime              @default(now())
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  requester     User  @relation("SupportTicketRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  assignedAdmin User? @relation("SupportTicketAssignee", fields: [assignedAdminId], references: [id], onDelete: SetNull)
+  ride          Ride? @relation(fields: [rideId], references: [id], onDelete: SetNull)
+  messages      SupportMessage[]
+
+  @@index([requesterId, createdAt])
+  @@index([status, priority, lastMessageAt])
+  @@index([assignedAdminId, status])
+  @@index([rideId])
+}
+
+model SupportMessage {
+  id             String                   @id @default(uuid())
+  ticketId       String
+  senderId       String
+  authorType     SupportMessageAuthorType
+  content        String                   @db.Text
+  isInternalNote Boolean                  @default(false)
+  createdAt      DateTime                 @default(now())
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  sender User          @relation("SupportMessageSender", fields: [senderId], references: [id], onDelete: Restrict)
+
+  @@index([ticketId, createdAt])
+  @@index([senderId, createdAt])
 }
 
 // ───────────── التسعير ─────────────
