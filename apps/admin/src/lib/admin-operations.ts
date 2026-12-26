@@ -124,10 +124,24 @@ export interface DriverRideStatement {
   } | null;
 }
 
-export interface DriverStatement {
-  driver: OperationsDriver & {
-    belowCreditLimit: boolean;
+export interface DriverStatementProfile {
+  id: string;
+  status: string;
+  walletBalance: string;
+  outstandingCommission: string;
+  reservedCommission: string;
+  creditLimit: string;
+  belowCreditLimit: boolean;
+  user: {
+    id: string;
+    fullName: string | null;
+    phone: string;
+    status: string;
   };
+}
+
+export interface DriverStatement {
+  driver: DriverStatementProfile;
   walletTransactions: Paginated<WalletTransaction>;
   commissionLedger: Paginated<CommissionLedgerEntry>;
   rides: Paginated<DriverRideStatement>;
@@ -194,13 +208,15 @@ export interface AuditLogQuery {
   dateTo?: string;
 }
 
-function buildQuery(
-  values: Record<string, string | number | undefined>,
-): string {
+function buildQuery<T extends object>(values: T): string {
   const params = new URLSearchParams();
 
   for (const [key, value] of Object.entries(values)) {
-    if (value === undefined || value === "") {
+    if (
+      value === undefined ||
+      value === null ||
+      value === ""
+    ) {
       continue;
     }
 
