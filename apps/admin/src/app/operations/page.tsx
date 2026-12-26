@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   adminOperationsApi,
@@ -160,10 +160,7 @@ export default function OperationsPage() {
     useState<Paginated<CashPayment> | null>(null);
 
   const [checking, setChecking] = useState(true);
-
-  // يبدأ التحميل مفعلاً حتى تنتهي أول عملية جلب.
   const [loading, setLoading] = useState(true);
-
   const [loggingOut, setLoggingOut] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -178,38 +175,11 @@ export default function OperationsPage() {
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
 
-  const loadOperations = useCallback(async () => {
-    const query: CashPaymentQuery = {
-      page,
-      limit: 10,
-      ...(search ? { search } : {}),
-      ...(status ? { status } : {}),
-      ...(dateFrom ? { dateFrom } : {}),
-      ...(dateTo ? { dateTo } : {}),
-    };
+  // تغيير هذه القيمة يعيد طلب البيانات دون استدعاء دالة
+  // تحتوي على setState من داخل useEffect.
+  const [refreshVersion, setRefreshVersion] = useState(0);
 
-    try {
-      // أول انتظار هنا هو طلب البيانات الفعلي.
-      // لا توجد تحديثات حالة متزامنة قبل اكتمال الطلب.
-      const [overviewData, paymentsData] = await Promise.all([
-        adminOperationsApi.getOverview(),
-        adminOperationsApi.listCashPayments(query),
-      ]);
-
-      setOverview(overviewData);
-      setPayments(paymentsData);
-      setError("");
-    } catch (exception) {
-      setError(
-        exception instanceof Error
-          ? exception.message
-          : "تعذر تحميل بيانات العمليات المالية.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [page, search, status, dateFrom, dateTo]);
-
+  // التحقق من جلسة المدير.
   useEffect(() => {
     let active = true;
 
@@ -249,13 +219,64 @@ export default function OperationsPage() {
     };
   }, [router]);
 
-  // لا تنفذ هذه الدالة setState بشكل متزامن قبل طلب الشبكة.
+  // تحميل البيانات:
+  // جلب البيانات مستقل عن تحديث الحالة.
+  // تحديثات React تتم داخل استجابات الطلبات غير المتزامنة.
+  // يمنع active تطبيق نتيجة طلب قديم بعد تغيير الفلاتر أو مغادرة الصفحة.
   useEffect(() => {
     if (!user) return;
 
-    void loadOperations();
-  }, [user, loadOperations]);
+    let active = true;
 
+    const query: CashPaymentQuery = {
+      page,
+      limit: 10,
+      ...(search ? { search } : {}),
+      ...(status ? { status } : {}),
+      ...(dateFrom ? { dateFrom } : {}),
+      ...(dateTo ? { dateTo } : {}),
+    };
+
+    Promise.all([
+      adminOperationsApi.getOverview(),
+      adminOperationsApi.listCashPayments(query),
+    ])
+      .then(([overviewData, paymentsData]) => {
+        if (!active) return;
+
+        setOverview(overviewData);
+        setPayments(paymentsData);
+        setError("");
+      })
+      .catch((exception: unknown) => {
+        if (!active) return;
+
+        setError(
+          exception instanceof Error
+            ? exception.message
+            : "تعذر تحميل بيانات العمليات المالية.",
+        );
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    user,
+    page,
+    search,
+    status,
+    dateFrom,
+    dateTo,
+    refreshVersion,
+  ]);
+
+  // التحكم في تمرير الصفحة عند فتح القائمة الجانبية.
   useEffect(() => {
     if (!menuOpen) return;
 
@@ -304,7 +325,7 @@ export default function OperationsPage() {
   function refreshOperations() {
     setLoading(true);
     setError("");
-    void loadOperations();
+    setRefreshVersion((current) => current + 1);
   }
 
   async function logout() {
@@ -581,7 +602,9 @@ export default function OperationsPage() {
                     العمولات المحصلة
                   </div>
                   <div className="stat-value compact-value">
-                    {formatCurrency(overview.finance.totalChargedCommissions)}
+                    {formatCurrency(
+                      overview.finance.totalChargedCommissions,
+                    )}
                   </div>
                   <div className="stat-description">
                     مجموع العمولات المسجلة كمحصلة
@@ -608,7 +631,8 @@ export default function OperationsPage() {
                     {formatNumber(overview.drivers.belowCreditLimit)}
                   </div>
                   <div className="stat-description">
-                    حد الائتمان: {formatCurrency(overview.drivers.creditLimit)}
+                    حد الائتمان:{" "}
+                    {formatCurrency(overview.drivers.creditLimit)}
                   </div>
                 </article>
               </div>
@@ -782,7 +806,9 @@ export default function OperationsPage() {
                           </td>
 
                           <td>
-                            {formatCurrency(payment.ride.commissionAmount)}
+                            {formatCurrency(
+                              payment.ride.commissionAmount,
+                            )}
                           </td>
 
                           <td>
@@ -1528,10 +1554,7 @@ export default function OperationsPage() {
             transform: none;
           }
 
-          .sidebar-close {
-            display: none;
-          }
-
+          .sidebar-close,
           .operations-backdrop {
             display: none;
           }
