@@ -89,6 +89,13 @@ enum WalletTxType {
   REFUND
 }
 
+enum RiderWalletTxType {
+  TOP_UP
+  RIDE_PAYMENT
+  ADJUSTMENT
+  REFUND
+}
+
 enum CommissionReservationStatus {
   RESERVED
   RELEASED
@@ -169,6 +176,9 @@ model User {
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
 
+  // رصيد محفظة الراكب، مستقل تماماً عن محفظة السائق.
+  walletBalance Decimal @default(0) @db.Decimal(12, 2)
+
   driverProfile DriverProfile?
 
   refreshTokens RefreshToken[]
@@ -176,6 +186,12 @@ model User {
   idempotencyRecords IdempotencyRecord[]
 
   ridesAsRider Ride[] @relation("RiderRides")
+
+  // حركات محفظة الراكب بصفته صاحب المحفظة.
+  riderWalletTransactions RiderWalletTransaction[] @relation("RiderWalletOwner")
+
+  // حركات محفظة الراكب التي نفذها هذا المستخدم بصفته مديراً.
+  administeredRiderWalletTransactions RiderWalletTransaction[] @relation("RiderWalletAdmin")
 
   ratingsGiven Rating[] @relation("RatingFrom")
   ratingsGot   Rating[] @relation("RatingTo")
@@ -445,6 +461,9 @@ model Ride {
   trail   RideTrackPoint[]
   supportTickets SupportTicket[]
 
+  // سجل حركات محفظة الراكب المرتبطة بالرحلة.
+  riderWalletTransactions RiderWalletTransaction[]
+
   @@index([riderId, status])
   @@index([driverId, status])
   @@index([status, requestedAt])
@@ -567,6 +586,37 @@ model WalletTransaction {
   // يسمح بتعدد أنواع المعاملات الأخرى وبمعاملات لا ترتبط برحلة.
   @@unique([rideId, type])
   @@index([driverId, createdAt])
+}
+
+// ───────────── محفظة الراكب المستقلة ─────────────
+
+model RiderWalletTransaction {
+  id             String           @id @default(uuid())
+  riderId        String
+  type           RiderWalletTxType
+  amount         Decimal          @db.Decimal(12, 2)
+  balanceAfter   Decimal          @db.Decimal(12, 2)
+  rideId         String?
+  note           String?
+  reference      String?
+  createdBy      String?
+  idempotencyKey String?
+  createdAt      DateTime         @default(now())
+
+  rider User @relation("RiderWalletOwner", fields: [riderId], references: [id], onDelete: Restrict)
+
+  ride Ride? @relation(fields: [rideId], references: [id], onDelete: Restrict)
+
+  createdByUser User? @relation("RiderWalletAdmin", fields: [createdBy], references: [id], onDelete: SetNull)
+
+  @@index([riderId, createdAt])
+  @@index([rideId])
+  @@index([type, createdAt])
+  @@index([createdBy, createdAt])
+
+  // ملاحظة:
+  // فهرسا idempotencyKey وride_payment_unique جزئيان (Partial Unique Indexes).
+  // تم إنشاؤهما مباشرة في migration.sql لأن Prisma Schema لا يعبّر عن شرط WHERE فيهما.
 }
 
 // ───────────── التقييمات والتدقيق ─────────────
