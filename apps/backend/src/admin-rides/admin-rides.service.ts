@@ -14,6 +14,7 @@ import { PrismaService } from '../prisma/prisma.service';
 interface ListAdminRidesOptions {
   search?: string;
   status?: RideStatus;
+  cancelledOnly?: boolean;
   paymentStatus?: PaymentStatus;
   vehicleType?: VehicleType;
   dateFrom?: Date;
@@ -72,11 +73,20 @@ export class AdminRidesService {
     const search = options.search?.trim();
 
     const where: Prisma.RideWhereInput = {
-      ...(options.status
+      ...(options.cancelledOnly
         ? {
-            status: options.status,
+            status: {
+              in: [
+                RideStatus.CANCELLED_BY_RIDER,
+                RideStatus.CANCELLED_BY_DRIVER,
+              ],
+            },
           }
-        : {}),
+        : options.status
+          ? {
+              status: options.status,
+            }
+          : {}),
 
       ...(options.vehicleType
         ? {
