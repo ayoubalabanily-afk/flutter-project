@@ -13,7 +13,6 @@ import {
 } from '@nestjs/common';
 
 import {
-  SupportMessageAuthorType,
   SupportRequesterType,
   SupportTicketCategory,
   SupportTicketPriority,
@@ -25,30 +24,11 @@ import {
   JwtAuthGuard,
 } from '../auth/jwt.guard';
 
+import { CreateSupportTicketDto } from './dto/create-support-ticket.dto';
+import { SendSupportMessageDto } from './dto/send-support-message.dto';
+import { SendUserSupportMessageDto } from './dto/send-user-support-message.dto';
+import { UpdateSupportTicketDto } from './dto/update-support-ticket.dto';
 import { SupportService } from './support.service';
-
-interface CreateTicketBody {
-  requesterType: string;
-  subject: string;
-  category?: string;
-  rideId?: string;
-  message: string;
-}
-
-interface SendMessageBody {
-  content: string;
-}
-
-interface SendAdminMessageBody {
-  content: string;
-  isInternalNote?: boolean;
-}
-
-interface UpdateTicketBody {
-  status?: string;
-  priority?: string;
-  assignedAdminId?: string | null;
-}
 
 @Controller('support')
 @UseGuards(JwtAuthGuard)
@@ -120,7 +100,7 @@ export class SupportController {
   @Post('tickets')
   createTicket(
     @Req() request: AuthenticatedRequest,
-    @Body() body: CreateTicketBody,
+    @Body() body: CreateSupportTicketDto,
   ) {
     const requesterType = this.parseEnum(
       body.requesterType,
@@ -211,7 +191,7 @@ export class SupportController {
   sendUserMessage(
     @Req() request: AuthenticatedRequest,
     @Param('ticketId') ticketId: string,
-    @Body() body: SendMessageBody,
+    @Body() body: SendUserSupportMessageDto,
   ) {
     this.validateTicketId(ticketId);
 
@@ -283,18 +263,9 @@ export class SupportController {
   sendAdminMessage(
     @Req() request: AuthenticatedRequest,
     @Param('ticketId') ticketId: string,
-    @Body() body: SendAdminMessageBody,
+    @Body() body: SendSupportMessageDto,
   ) {
     this.validateTicketId(ticketId);
-
-    if (
-      body.isInternalNote !== undefined &&
-      typeof body.isInternalNote !== 'boolean'
-    ) {
-      throw new BadRequestException(
-        'قيمة الملاحظة الداخلية غير صالحة',
-      );
-    }
 
     return this.supportService.sendAdminMessage(
       request.user!.id,
@@ -310,7 +281,7 @@ export class SupportController {
   updateTicket(
     @Req() request: AuthenticatedRequest,
     @Param('ticketId') ticketId: string,
-    @Body() body: UpdateTicketBody,
+    @Body() body: UpdateSupportTicketDto,
   ) {
     this.validateTicketId(ticketId);
 
