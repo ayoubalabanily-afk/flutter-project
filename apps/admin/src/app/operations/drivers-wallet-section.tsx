@@ -68,8 +68,6 @@ export default function DriversWalletSection() {
   useEffect(() => {
     let active = true;
 
-    setLoading(true);
-
     adminOperationsApi
       .listDrivers({
         page,
@@ -104,18 +102,53 @@ export default function DriversWalletSection() {
 
   function applySearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    const nextSearch = searchInput.trim();
+
+    setLoading(true);
+    setError("");
+
+    if (nextSearch === search && page === 1) {
+      setRefreshVersion((current) => current + 1);
+      return;
+    }
+
     setPage(1);
-    setSearch(searchInput.trim());
+    setSearch(nextSearch);
   }
 
   function resetSearch() {
+    setLoading(true);
+    setError("");
     setSearchInput("");
+
+    if (!search && page === 1) {
+      setRefreshVersion((current) => current + 1);
+      return;
+    }
+
     setSearch("");
     setPage(1);
   }
 
   function refreshDrivers() {
+    setLoading(true);
+    setError("");
     setRefreshVersion((current) => current + 1);
+  }
+
+  function changePage(nextPage: number) {
+    if (
+      loading ||
+      nextPage < 1 ||
+      nextPage > (drivers?.pagination.totalPages ?? 0)
+    ) {
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setPage(nextPage);
   }
 
   const totalPages = drivers?.pagination.totalPages ?? 0;
@@ -317,7 +350,7 @@ export default function DriversWalletSection() {
         <div className="drivers-pagination-actions">
           <button
             type="button"
-            onClick={() => setPage((current) => current - 1)}
+            onClick={() => changePage(page - 1)}
             disabled={loading || page <= 1}
           >
             السابق
@@ -329,7 +362,7 @@ export default function DriversWalletSection() {
 
           <button
             type="button"
-            onClick={() => setPage((current) => current + 1)}
+            onClick={() => changePage(page + 1)}
             disabled={loading || page >= totalPages}
           >
             التالي
