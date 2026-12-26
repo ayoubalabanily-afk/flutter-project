@@ -191,6 +191,10 @@ export default function OperationsPage() {
   const [page, setPage] = useState(1);
 
   const loadOperations = useCallback(async () => {
+    // تأجيل تحديث الحالة إلى ما بعد دورة الاستدعاء المتزامنة.
+    // هذا يمنع تحديث React state مباشرة من مسار useEffect.
+    await Promise.resolve();
+
     setLoading(true);
     setError("");
 
