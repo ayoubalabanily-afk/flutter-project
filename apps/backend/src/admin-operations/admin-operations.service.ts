@@ -239,6 +239,7 @@ export class AdminOperationsService {
       this.prisma.payment.aggregate({
         where: {
           method: PaymentMethod.CASH,
+          status: PaymentStatus.PAID,
           ride: {
             status: RideStatus.COMPLETED,
           },
