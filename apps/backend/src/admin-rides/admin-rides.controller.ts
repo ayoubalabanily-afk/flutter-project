@@ -1,4 +1,3 @@
-
 import {
   BadRequestException,
   Controller,
@@ -67,6 +66,30 @@ export class AdminRidesController {
     }
 
     return parsed;
+  }
+
+  private parseBoolean(
+    value: string | undefined,
+    fieldName: string,
+  ): boolean {
+    if (
+      value === undefined ||
+      value.trim() === ''
+    ) {
+      return false;
+    }
+
+    if (value === 'true') {
+      return true;
+    }
+
+    if (value === 'false') {
+      return false;
+    }
+
+    throw new BadRequestException(
+      `قيمة ${fieldName} غير صالحة`,
+    );
   }
 
   private makeUtcDate(
@@ -266,6 +289,7 @@ export class AdminRidesController {
     @Query('dateTo') dateTo?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('cancelledOnly') cancelledOnly?: string,
   ) {
     this.ensureAdmin(req);
 
@@ -296,6 +320,17 @@ export class AdminRidesController {
       'نوع المركبة',
     );
 
+    const selectedCancelledOnly = this.parseBoolean(
+      cancelledOnly,
+      'الرحلات الملغاة',
+    );
+
+    if (selectedCancelledOnly && rideStatus) {
+      throw new BadRequestException(
+        'لا يمكن الجمع بين فلتر الرحلات الملغاة وحالة رحلة محددة',
+      );
+    }
+
     const parsedDateFrom = this.parseDate(
       dateFrom,
       'تاريخ البداية',
@@ -322,6 +357,7 @@ export class AdminRidesController {
       {
         search,
         status: rideStatus,
+        cancelledOnly: selectedCancelledOnly,
         paymentStatus: selectedPaymentStatus,
         vehicleType: selectedVehicleType,
         dateFrom: parsedDateFrom,
