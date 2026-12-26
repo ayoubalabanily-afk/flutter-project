@@ -13,6 +13,7 @@ import { OutboxModule } from './outbox/outbox.module';
 import { UsersModule } from './users/users.module';
 import { AdminRidesModule } from './admin-rides/admin-rides.module';
 import { AdminDashboardModule } from './admin-dashboard/admin-dashboard.module';
+import { SupportModule } from './support/support.module';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { AdminDashboardModule } from './admin-dashboard/admin-dashboard.module';
     UsersModule,
     AdminRidesModule,
     AdminDashboardModule,
+    SupportModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
