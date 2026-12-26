@@ -1,3 +1,4 @@
+
 import {
   BadRequestException,
   ForbiddenException,
@@ -1228,18 +1229,15 @@ export class AdminOperationsService {
             );
           }
 
-          if (
-            existing.expiresAt > new Date() &&
-            existing.responseBody
-          ) {
+          // عمليات الشحن المالية لا تنتهي صلاحية مفتاح منع تكرارها.
+          // لا نحذف السجل ولا نسمح بإعادة تنفيذ الشحن بعد مرور الوقت.
+          if (existing.responseBody) {
             return existing.responseBody;
           }
 
-          await tx.idempotencyRecord.delete({
-            where: {
-              id: existing.id,
-            },
-          });
+          throw new ConflictException(
+            'مفتاح العملية مستخدم مسبقاً ولا تتوفر نتيجة محفوظة لإعادة عرضها. راجع سجل المحفظة قبل إنشاء عملية جديدة.',
+          );
         }
 
         const lockedDriver =
@@ -1334,9 +1332,8 @@ export class AdminOperationsService {
             responseStatus: 201,
             responseBody:
               response as Prisma.InputJsonObject,
-            expiresAt: new Date(
-              Date.now() + 24 * 60 * 60 * 1000,
-            ),
+            // نحتفظ بمفتاح الشحن كسجل دائم لمنع إعادة تنفيذ العملية.
+            expiresAt: new Date('9999-12-31T23:59:59.999Z'),
           },
         });
 
