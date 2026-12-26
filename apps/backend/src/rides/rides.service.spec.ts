@@ -126,6 +126,9 @@ describe('RidesService', () => {
       payment: {
         create: jest.fn(),
       },
+      auditLog: {
+        create: jest.fn(),
+      },
       outboxEvent: {
         create: jest.fn(),
       },
@@ -428,7 +431,6 @@ describe('RidesService', () => {
         }),
       );
 
-      // الحجز لا يخصم من المحفظة.
       expect(tx.walletTransaction.create).not.toHaveBeenCalled();
     });
 
@@ -818,7 +820,6 @@ describe('RidesService', () => {
         }),
       );
 
-      // تحرير الحجز لا يغيّر الرصيد الفعلي.
       expect(tx.walletTransaction.create).not.toHaveBeenCalled();
     });
 
@@ -945,7 +946,8 @@ describe('RidesService', () => {
         id: 'payment-1',
         rideId,
         method: PaymentMethod.CASH,
-        status: PaymentStatus.PENDING,
+        status: PaymentStatus.PAID,
+        paidAt: new Date('2026-12-26T12:00:00.000Z'),
       });
 
       tx.ride.updateMany.mockResolvedValue({ count: 1 });
@@ -955,7 +957,8 @@ describe('RidesService', () => {
         status: RideStatus.COMPLETED,
         payment: {
           id: 'payment-1',
-          status: PaymentStatus.PENDING,
+          status: PaymentStatus.PAID,
+          paidAt: new Date('2026-12-26T12:00:00.000Z'),
         },
       });
     };
@@ -1023,7 +1026,27 @@ describe('RidesService', () => {
             rideId,
             amount: decimal(5),
             method: PaymentMethod.CASH,
-            status: PaymentStatus.PENDING,
+            status: PaymentStatus.PAID,
+            paidAt: expect.any(Date),
+          }),
+        }),
+      );
+
+      expect(tx.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            actorId: driverUserId,
+            action: 'CASH_PAYMENT_CONFIRMED',
+            entityType: 'Payment',
+            entityId: 'payment-1',
+            meta: expect.objectContaining({
+              rideId,
+              driverProfileId,
+              driverUserId,
+              amount: '5',
+              method: PaymentMethod.CASH,
+              confirmedAt: expect.any(String),
+            }),
           }),
         }),
       );
@@ -1151,6 +1174,7 @@ describe('RidesService', () => {
       expect(tx.walletTransaction.create).not.toHaveBeenCalled();
       expect(tx.commissionLedger.create).not.toHaveBeenCalled();
       expect(tx.payment.create).not.toHaveBeenCalled();
+      expect(tx.auditLog.create).not.toHaveBeenCalled();
     });
 
     it('allows the commission deduction to make the wallet negative', async () => {
@@ -1309,6 +1333,7 @@ describe('RidesService', () => {
       expect(tx.walletTransaction.create).not.toHaveBeenCalled();
       expect(tx.commissionLedger.create).not.toHaveBeenCalled();
       expect(tx.payment.create).not.toHaveBeenCalled();
+      expect(tx.auditLog.create).not.toHaveBeenCalled();
     });
   });
 });
