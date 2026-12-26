@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -7,6 +8,7 @@ import {
   type Paginated,
 } from "@/lib/admin-operations";
 import DriverStatementSection from "./driver-statement-section";
+import DriverWalletTopUpSection from "./driver-wallet-top-up-section";
 
 const numberFormat = new Intl.NumberFormat("ar-LY");
 
@@ -68,6 +70,8 @@ export default function DriversWalletSection() {
   const [selectedDriverId, setSelectedDriverId] = useState<string | null>(
     null,
   );
+  const [selectedTopUpDriver, setSelectedTopUpDriver] =
+    useState<OperationsDriver | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -241,13 +245,14 @@ export default function DriversWalletSection() {
                 <th>الرحلات</th>
                 <th>تاريخ التسجيل</th>
                 <th>كشف الحساب</th>
+                <th>شحن المحفظة</th>
               </tr>
             </thead>
 
             <tbody>
               {loading && !drivers && (
                 <tr>
-                  <td colSpan={10} className="drivers-empty-cell">
+                  <td colSpan={11} className="drivers-empty-cell">
                     جارٍ تحميل بيانات السائقين...
                   </td>
                 </tr>
@@ -255,7 +260,7 @@ export default function DriversWalletSection() {
 
               {!loading && drivers?.items.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="drivers-empty-cell">
+                  <td colSpan={11} className="drivers-empty-cell">
                     لا توجد سجلات سائقين مطابقة للبحث.
                   </td>
                 </tr>
@@ -344,12 +349,22 @@ export default function DriversWalletSection() {
                       عرض الكشف
                     </button>
                   </td>
+
+                  <td>
+                    <button
+                      type="button"
+                      className="drivers-top-up-button"
+                      onClick={() => setSelectedTopUpDriver(driver)}
+                    >
+                      شحن المحفظة
+                    </button>
+                  </td>
                 </tr>
               ))}
 
               {loading && drivers && (
                 <tr>
-                  <td colSpan={10} className="drivers-loading-row">
+                  <td colSpan={11} className="drivers-loading-row">
                     جارٍ تحديث القائمة...
                   </td>
                 </tr>
@@ -393,6 +408,14 @@ export default function DriversWalletSection() {
         <DriverStatementSection
           driverId={selectedDriverId}
           onClose={() => setSelectedDriverId(null)}
+        />
+      )}
+
+      {selectedTopUpDriver && (
+        <DriverWalletTopUpSection
+          driver={selectedTopUpDriver}
+          onClose={() => setSelectedTopUpDriver(null)}
+          onSuccess={refreshDrivers}
         />
       )}
 
@@ -656,6 +679,24 @@ export default function DriversWalletSection() {
 
         .drivers-statement-button:hover {
           background: #d8efeb;
+        }
+
+        .drivers-top-up-button {
+          min-height: 34px;
+          padding: 6px 12px;
+          border: 1px solid #b9dfda;
+          border-radius: 8px;
+          background: #087f75;
+          color: #fff;
+          font-size: 11px;
+          font-weight: 700;
+          white-space: nowrap;
+          cursor: pointer;
+          transition: background 0.15s ease;
+        }
+
+        .drivers-top-up-button:hover {
+          background: #066b63;
         }
 
         .drivers-empty-cell,
