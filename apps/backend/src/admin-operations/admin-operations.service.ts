@@ -550,7 +550,9 @@ export class AdminOperationsService {
           driver: payment.ride.driver
             ? {
                 id: payment.ride.driver.id,
-                ...payment.ride.driver.user,
+                userId: payment.ride.driver.user.id,
+                fullName: payment.ride.driver.user.fullName,
+                phone: payment.ride.driver.user.phone,
               }
             : null,
         },
@@ -668,8 +670,6 @@ export class AdminOperationsService {
         walletBalance:
           driver.walletBalance.toString(),
 
-        // حقول تشغيلية موجودة في النظام،
-        // ولا تُجمع كدين إضافي على الرصيد.
         outstandingCommission:
           driver.outstandingCommission.toString(),
         reservedCommission:
@@ -882,8 +882,6 @@ export class AdminOperationsService {
         walletBalance:
           driver.walletBalance.toString(),
 
-        // عرض معلومات النظام الحالية دون
-        // احتسابها كرصيد أو دين مستقل.
         outstandingCommission:
           driver.outstandingCommission.toString(),
         reservedCommission:
@@ -1082,7 +1080,9 @@ export class AdminOperationsService {
 
         driver: {
           id: item.driver.id,
-          ...item.driver.user,
+          userId: item.driver.user.id,
+          fullName: item.driver.user.fullName,
+          phone: item.driver.user.phone,
         },
       })),
 
@@ -1180,8 +1180,6 @@ export class AdminOperationsService {
 
     return this.prisma.$transaction(
       async (tx) => {
-        // تسلسل عمليات المدير يمنع تنفيذ مفتاح
-        // العملية نفسه بالتوازي من الحساب نفسه.
         await tx.$queryRaw<Array<{ id: string }>>(
           Prisma.sql`
             SELECT "id"
