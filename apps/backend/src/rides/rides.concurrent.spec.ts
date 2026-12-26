@@ -253,7 +253,7 @@ describe('RidesService PostgreSQL concurrency integration', () => {
                     driverId: {
                       in: driverIds,
                     },
-                  },
+                  }
                 ]
               : []),
           ],
@@ -724,7 +724,7 @@ describe('RidesService PostgreSQL concurrency integration', () => {
       expect(completedRide.status).toBe(RideStatus.COMPLETED);
       expect(completedRide.payment).not.toBeNull();
       expect(completedRide.payment?.method).toBe(PaymentMethod.CASH);
-      expect(completedRide.payment?.status).toBe(PaymentStatus.PENDING);
+      expect(completedRide.payment?.status).toBe(PaymentStatus.PAID);
 
       expect(completedRide.commissionAmount).not.toBeNull();
 
