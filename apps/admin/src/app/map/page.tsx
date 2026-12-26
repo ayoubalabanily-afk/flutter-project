@@ -1,4 +1,3 @@
-
 "use client";
 
 import {
@@ -316,7 +315,7 @@ export default function LiveMapPage() {
     };
   }, [router]);
 
-  // الإصلاح: تأجيل بدء تحميل البيانات خارج دورة تنفيذ useEffect المباشرة.
+  // تأجيل بدء تحميل البيانات خارج دورة تنفيذ useEffect المباشرة.
   useEffect(() => {
     if (!authorized) return;
 
@@ -448,6 +447,9 @@ export default function LiveMapPage() {
 
     if (!map || !mapReady || !data) return;
 
+    // تثبيت النوع غير الفارغ لاستخدامه داخل الدالة الداخلية.
+    const activeMap: mapboxgl.Map = map;
+
     markersRef.current.forEach((marker) => marker.remove());
     markersRef.current = [];
 
@@ -471,7 +473,7 @@ export default function LiveMapPage() {
             maxWidth: "260px",
           }).setText(popupText),
         )
-        .addTo(map);
+        .addTo(activeMap);
 
       markersRef.current.push(marker);
       bounds.extend([coordinates.lng, coordinates.lat]);
