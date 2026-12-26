@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import DriversWalletSection from "./drivers-wallet-section";
 import {
   adminOperationsApi,
   type CashPayment,
@@ -175,11 +176,8 @@ export default function OperationsPage() {
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
 
-  // تغيير هذه القيمة يعيد طلب البيانات دون استدعاء دالة
-  // تحتوي على setState من داخل useEffect.
   const [refreshVersion, setRefreshVersion] = useState(0);
 
-  // التحقق من جلسة المدير.
   useEffect(() => {
     let active = true;
 
@@ -219,10 +217,6 @@ export default function OperationsPage() {
     };
   }, [router]);
 
-  // تحميل البيانات:
-  // جلب البيانات مستقل عن تحديث الحالة.
-  // تحديثات React تتم داخل استجابات الطلبات غير المتزامنة.
-  // يمنع active تطبيق نتيجة طلب قديم بعد تغيير الفلاتر أو مغادرة الصفحة.
   useEffect(() => {
     if (!user) return;
 
@@ -276,7 +270,6 @@ export default function OperationsPage() {
     refreshVersion,
   ]);
 
-  // التحكم في تمرير الصفحة عند فتح القائمة الجانبية.
   useEffect(() => {
     if (!menuOpen) return;
 
@@ -887,6 +880,8 @@ export default function OperationsPage() {
             </section>
           </>
         )}
+
+        <DriversWalletSection />
 
         <footer className="operations-footer">
           MISHWAR ADMINISTRATION
