@@ -1,11 +1,6 @@
-
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useState,
-} from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   adminOperationsApi,
@@ -88,9 +83,7 @@ function formatDate(value: string | null): string {
 
   const date = new Date(value);
 
-  if (Number.isNaN(date.getTime())) {
-    return "—";
-  }
+  if (Number.isNaN(date.getTime())) return "—";
 
   return new Intl.DateTimeFormat("ar-LY", {
     dateStyle: "short",
@@ -100,18 +93,9 @@ function formatDate(value: string | null): string {
 
 function paymentStatus(status: CashPayment["status"]) {
   const values = {
-    PAID: {
-      label: "مدفوع",
-      className: "status-paid",
-    },
-    PENDING: {
-      label: "معلق",
-      className: "status-pending",
-    },
-    FAILED: {
-      label: "فشل",
-      className: "status-failed",
-    },
+    PAID: { label: "مدفوع", className: "status-paid" },
+    PENDING: { label: "معلق", className: "status-pending" },
+    FAILED: { label: "فشل", className: "status-failed" },
   };
 
   return values[status];
@@ -172,42 +156,41 @@ export default function OperationsPage() {
   const [user, setUser] = useState<AdminUser | null>(null);
   const [overview, setOverview] =
     useState<OperationsOverview | null>(null);
-
   const [payments, setPayments] =
     useState<Paginated<CashPayment> | null>(null);
 
   const [checking, setChecking] = useState(true);
-  const [loading, setLoading] = useState(false);
+
+  // يبدأ التحميل مفعلاً حتى تنتهي أول عملية جلب.
+  const [loading, setLoading] = useState(true);
+
   const [loggingOut, setLoggingOut] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const [error, setError] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+
   const [status, setStatus] =
     useState<CashPaymentQuery["status"] | "">("");
+
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
 
   const loadOperations = useCallback(async () => {
-    // تأجيل تحديث الحالة إلى ما بعد دورة الاستدعاء المتزامنة.
-    // هذا يمنع تحديث React state مباشرة من مسار useEffect.
-    await Promise.resolve();
-
-    setLoading(true);
-    setError("");
+    const query: CashPaymentQuery = {
+      page,
+      limit: 10,
+      ...(search ? { search } : {}),
+      ...(status ? { status } : {}),
+      ...(dateFrom ? { dateFrom } : {}),
+      ...(dateTo ? { dateTo } : {}),
+    };
 
     try {
-      const query: CashPaymentQuery = {
-        page,
-        limit: 10,
-        ...(search ? { search } : {}),
-        ...(status ? { status } : {}),
-        ...(dateFrom ? { dateFrom } : {}),
-        ...(dateTo ? { dateTo } : {}),
-      };
-
+      // أول انتظار هنا هو طلب البيانات الفعلي.
+      // لا توجد تحديثات حالة متزامنة قبل اكتمال الطلب.
       const [overviewData, paymentsData] = await Promise.all([
         adminOperationsApi.getOverview(),
         adminOperationsApi.listCashPayments(query),
@@ -215,6 +198,7 @@ export default function OperationsPage() {
 
       setOverview(overviewData);
       setPayments(paymentsData);
+      setError("");
     } catch (exception) {
       setError(
         exception instanceof Error
@@ -231,18 +215,13 @@ export default function OperationsPage() {
 
     async function verifySession() {
       try {
-        const response = await fetch(
-          "/api/auth/admin/session",
-          {
-            method: "GET",
-            credentials: "same-origin",
-            cache: "no-store",
-          },
-        );
+        const response = await fetch("/api/auth/admin/session", {
+          method: "GET",
+          credentials: "same-origin",
+          cache: "no-store",
+        });
 
-        const data: unknown = await response
-          .json()
-          .catch(() => null);
+        const data: unknown = await response.json().catch(() => null);
 
         if (!active) return;
 
@@ -270,6 +249,7 @@ export default function OperationsPage() {
     };
   }, [router]);
 
+  // لا تنفذ هذه الدالة setState بشكل متزامن قبل طلب الشبكة.
   useEffect(() => {
     if (!user) return;
 
@@ -304,12 +284,14 @@ export default function OperationsPage() {
       return;
     }
 
+    setLoading(true);
     setError("");
     setPage(1);
     setSearch(searchInput.trim());
   }
 
   function resetFilters() {
+    setLoading(true);
     setSearchInput("");
     setSearch("");
     setStatus("");
@@ -319,18 +301,21 @@ export default function OperationsPage() {
     setError("");
   }
 
+  function refreshOperations() {
+    setLoading(true);
+    setError("");
+    void loadOperations();
+  }
+
   async function logout() {
     setLoggingOut(true);
     setError("");
 
     try {
-      const response = await fetch(
-        "/api/auth/admin/logout",
-        {
-          method: "POST",
-          credentials: "same-origin",
-        },
-      );
+      const response = await fetch("/api/auth/admin/logout", {
+        method: "POST",
+        credentials: "same-origin",
+      });
 
       if (!response.ok) {
         throw new Error("تعذر تسجيل الخروج.");
@@ -400,10 +385,7 @@ export default function OperationsPage() {
 
         <nav className="sidebar-navigation">
           {navigation.map((section) => (
-            <div
-              className="navigation-section"
-              key={section.title}
-            >
+            <div className="navigation-section" key={section.title}>
               <div className="navigation-heading">
                 {section.title}
               </div>
@@ -498,7 +480,7 @@ export default function OperationsPage() {
           <button
             type="button"
             className="refresh-button"
-            onClick={() => void loadOperations()}
+            onClick={refreshOperations}
             disabled={loading}
           >
             {loading ? "جارٍ التحديث..." : "تحديث البيانات"}
@@ -510,7 +492,7 @@ export default function OperationsPage() {
             <span>{error}</span>
             <button
               type="button"
-              onClick={() => void loadOperations()}
+              onClick={refreshOperations}
             >
               إعادة المحاولة
             </button>
@@ -653,9 +635,7 @@ export default function OperationsPage() {
                 onSubmit={applyFilters}
               >
                 <div className="filter-field search-field">
-                  <label htmlFor="payment-search">
-                    البحث
-                  </label>
+                  <label htmlFor="payment-search">البحث</label>
                   <input
                     id="payment-search"
                     type="search"
@@ -669,13 +649,13 @@ export default function OperationsPage() {
                 </div>
 
                 <div className="filter-field">
-                  <label htmlFor="payment-status">
-                    حالة الدفع
-                  </label>
+                  <label htmlFor="payment-status">حالة الدفع</label>
                   <select
                     id="payment-status"
                     value={status}
                     onChange={(event) => {
+                      setLoading(true);
+                      setError("");
                       setStatus(
                         event.target.value as
                           | CashPaymentQuery["status"]
@@ -692,14 +672,14 @@ export default function OperationsPage() {
                 </div>
 
                 <div className="filter-field">
-                  <label htmlFor="date-from">
-                    من تاريخ
-                  </label>
+                  <label htmlFor="date-from">من تاريخ</label>
                   <input
                     id="date-from"
                     type="date"
                     value={dateFrom}
                     onChange={(event) => {
+                      setLoading(true);
+                      setError("");
                       setDateFrom(event.target.value);
                       setPage(1);
                     }}
@@ -707,14 +687,14 @@ export default function OperationsPage() {
                 </div>
 
                 <div className="filter-field">
-                  <label htmlFor="date-to">
-                    إلى تاريخ
-                  </label>
+                  <label htmlFor="date-to">إلى تاريخ</label>
                   <input
                     id="date-to"
                     type="date"
                     value={dateTo}
                     onChange={(event) => {
+                      setLoading(true);
+                      setError("");
                       setDateTo(event.target.value);
                       setPage(1);
                     }}
@@ -806,7 +786,9 @@ export default function OperationsPage() {
                           </td>
 
                           <td>
-                            <span className={`status-badge ${statusInfo.className}`}>
+                            <span
+                              className={`status-badge ${statusInfo.className}`}
+                            >
                               {statusInfo.label}
                             </span>
                             <small className="ride-status">
@@ -814,9 +796,7 @@ export default function OperationsPage() {
                             </small>
                           </td>
 
-                          <td>
-                            {formatDate(payment.paidAt)}
-                          </td>
+                          <td>{formatDate(payment.paidAt)}</td>
                         </tr>
                       );
                     })}
@@ -852,7 +832,10 @@ export default function OperationsPage() {
                       type="button"
                       className="secondary-button"
                       disabled={loading || page <= 1}
-                      onClick={() => setPage((current) => current - 1)}
+                      onClick={() => {
+                        setLoading(true);
+                        setPage((current) => current - 1);
+                      }}
                     >
                       السابقة
                     </button>
@@ -860,8 +843,15 @@ export default function OperationsPage() {
                     <button
                       type="button"
                       className="secondary-button"
-                      disabled={loading || page >= totalPages || totalPages === 0}
-                      onClick={() => setPage((current) => current + 1)}
+                      disabled={
+                        loading ||
+                        page >= totalPages ||
+                        totalPages === 0
+                      }
+                      onClick={() => {
+                        setLoading(true);
+                        setPage((current) => current + 1);
+                      }}
                     >
                       التالية
                     </button>
