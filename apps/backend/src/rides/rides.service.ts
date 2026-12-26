@@ -1197,12 +1197,34 @@ export class RidesService {
         });
       }
 
-      await tx.payment.create({
+      // زر إنهاء الرحلة يتضمن إقرار السائق باستلام كامل المبلغ النقدي.
+      // الدفع وسجل التدقيق والعمولة والرحلة تُحفظ في المعاملة نفسها.
+      const payment = await tx.payment.create({
         data: {
           rideId,
           amount: finalFare,
           method: PaymentMethod.CASH,
-          status: PaymentStatus.PENDING,
+          status: PaymentStatus.PAID,
+          paidAt: now,
+        },
+      });
+
+      const paymentAuditMeta: Prisma.InputJsonObject = {
+        rideId,
+        driverProfileId: driver.id,
+        driverUserId,
+        amount: finalFare.toString(),
+        method: PaymentMethod.CASH,
+        confirmedAt: now.toISOString(),
+      };
+
+      await tx.auditLog.create({
+        data: {
+          actorId: driverUserId,
+          action: 'CASH_PAYMENT_CONFIRMED',
+          entityType: 'Payment',
+          entityId: payment.id,
+          meta: paymentAuditMeta,
         },
       });
 
@@ -1219,6 +1241,8 @@ export class RidesService {
           commissionAmount: commissionAmount.toString(),
           driverEarning: driverEarning.toString(),
           paymentMethod: PaymentMethod.CASH,
+          paymentStatus: PaymentStatus.PAID,
+          paidAt: now.toISOString(),
           occurredAt: now.toISOString(),
         },
       );
