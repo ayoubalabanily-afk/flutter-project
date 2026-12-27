@@ -1,10 +1,8 @@
-
 import { DocumentType, VehicleType } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
-  ArrayUnique,
   IsArray,
   IsDefined,
   IsEnum,
@@ -18,13 +16,12 @@ import {
 } from 'class-validator';
 
 const ALLOWED_APPLICATION_DOCUMENTS: DocumentType[] = [
+  DocumentType.PROFILE_PHOTO,
   DocumentType.DRIVER_LICENSE,
-  DocumentType.NATIONAL_ID,
-  DocumentType.VEHICLE_REGISTRATION,
   DocumentType.VEHICLE_INSURANCE,
+  DocumentType.VEHICLE_REGISTRATION,
   DocumentType.VEHICLE_PHOTO_EXTERIOR,
   DocumentType.VEHICLE_PHOTO_INTERIOR,
-  DocumentType.OWNERSHIP_CONTRACT,
 ];
 
 export class CreateDriverApplicationVehicleDto {
@@ -70,9 +67,8 @@ export class CreateDriverApplicationDto {
 
   @IsDefined()
   @IsArray()
-  @ArrayMinSize(6)
-  @ArrayMaxSize(7)
-  @ArrayUnique((document: CreateDriverApplicationDocumentDto) => document.type)
+  @ArrayMinSize(12)
+  @ArrayMaxSize(12)
   @ValidateNested({ each: true })
   @Type(() => CreateDriverApplicationDocumentDto)
   documents!: CreateDriverApplicationDocumentDto[];
