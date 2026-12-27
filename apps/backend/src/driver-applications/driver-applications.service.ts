@@ -1,4 +1,3 @@
-
 import {
   BadRequestException,
   ConflictException,
@@ -17,7 +16,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateDriverApplicationDto } from './dto/create-driver-application.dto';
 import { CreateVehicleChangeRequestDto } from './dto/create-vehicle-change-request.dto';
 
-const REQUIRED_DOCUMENTS: DocumentType[] = [
+const VEHICLE_CHANGE_REQUIRED_DOCUMENTS: DocumentType[] = [
   DocumentType.DRIVER_LICENSE,
   DocumentType.NATIONAL_ID,
   DocumentType.VEHICLE_REGISTRATION,
@@ -26,26 +25,90 @@ const REQUIRED_DOCUMENTS: DocumentType[] = [
   DocumentType.VEHICLE_PHOTO_INTERIOR,
 ];
 
-const ALLOWED_DOCUMENTS: DocumentType[] = [
-  ...REQUIRED_DOCUMENTS,
+const VEHICLE_CHANGE_ALLOWED_DOCUMENTS: DocumentType[] = [
+  ...VEHICLE_CHANGE_REQUIRED_DOCUMENTS,
   DocumentType.OWNERSHIP_CONTRACT,
+];
+
+const APPLICATION_DOCUMENT_COUNTS: ReadonlyArray<{
+  type: DocumentType;
+  count: number;
+}> = [
+  { type: DocumentType.PROFILE_PHOTO, count: 1 },
+  { type: DocumentType.DRIVER_LICENSE, count: 1 },
+  { type: DocumentType.VEHICLE_INSURANCE, count: 1 },
+  { type: DocumentType.VEHICLE_REGISTRATION, count: 1 },
+  { type: DocumentType.VEHICLE_PHOTO_EXTERIOR, count: 4 },
+  { type: DocumentType.VEHICLE_PHOTO_INTERIOR, count: 4 },
 ];
 
 @Injectable()
 export class DriverApplicationsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private validateDocuments(
+  private normalizeDocuments(
     documents: Array<{ type: DocumentType; fileKey: string }>,
   ) {
-    const documentTypes = documents.map((document) => document.type);
+    const normalizedDocuments = documents.map((document) => ({
+      type: document.type,
+      fileKey: document.fileKey.trim(),
+    }));
+
+    if (normalizedDocuments.some((document) => !document.fileKey)) {
+      throw new ConflictException('مفتاح ملف المستند مطلوب');
+    }
+
+    return normalizedDocuments;
+  }
+
+  private validateApplicationDocuments(
+    documents: Array<{ type: DocumentType; fileKey: string }>,
+  ) {
+    const normalizedDocuments = this.normalizeDocuments(documents);
+
+    for (const requirement of APPLICATION_DOCUMENT_COUNTS) {
+      const actualCount = normalizedDocuments.filter(
+        (document) => document.type === requirement.type,
+      ).length;
+
+      if (actualCount !== requirement.count) {
+        throw new ConflictException(
+          `عدد المستندات غير صحيح للنوع: ${requirement.type}. العدد المطلوب: ${requirement.count}`,
+        );
+      }
+    }
+
+    const allowedTypes = new Set(
+      APPLICATION_DOCUMENT_COUNTS.map((requirement) => requirement.type),
+    );
+
+    if (
+      normalizedDocuments.some((document) => !allowedTypes.has(document.type))
+    ) {
+      throw new ConflictException(
+        'طلب التسجيل يحتوي على نوع مستند غير مسموح به',
+      );
+    }
+
+    if (normalizedDocuments.length !== 12) {
+      throw new ConflictException('يجب إرفاق 12 صورة ومستنداً بالضبط');
+    }
+
+    return normalizedDocuments;
+  }
+
+  private validateVehicleChangeDocuments(
+    documents: Array<{ type: DocumentType; fileKey: string }>,
+  ) {
+    const normalizedDocuments = this.normalizeDocuments(documents);
+    const documentTypes = normalizedDocuments.map((document) => document.type);
     const uniqueTypes = new Set(documentTypes);
 
     if (uniqueTypes.size !== documentTypes.length) {
       throw new ConflictException('لا يمكن تكرار نوع المستند');
     }
 
-    for (const requiredType of REQUIRED_DOCUMENTS) {
+    for (const requiredType of VEHICLE_CHANGE_REQUIRED_DOCUMENTS) {
       if (!uniqueTypes.has(requiredType)) {
         throw new ConflictException(
           `المستند المطلوب غير موجود: ${requiredType}`,
@@ -54,20 +117,9 @@ export class DriverApplicationsService {
     }
 
     for (const documentType of documentTypes) {
-      if (!ALLOWED_DOCUMENTS.includes(documentType)) {
+      if (!VEHICLE_CHANGE_ALLOWED_DOCUMENTS.includes(documentType)) {
         throw new ConflictException('نوع مستند غير مسموح به');
       }
-    }
-
-    const normalizedDocuments = documents.map((document) => ({
-      type: document.type,
-      fileKey: document.fileKey.trim(),
-    }));
-
-    if (
-      normalizedDocuments.some((document) => !document.fileKey)
-    ) {
-      throw new ConflictException('مفتاح ملف المستند مطلوب');
     }
 
     return normalizedDocuments;
@@ -99,7 +151,7 @@ export class DriverApplicationsService {
   }
 
   async submit(userId: string, dto: CreateDriverApplicationDto) {
-    const documents = this.validateDocuments(dto.documents);
+    const documents = this.validateApplicationDocuments(dto.documents);
 
     const make = dto.vehicle.make.trim();
     const model = dto.vehicle.model.trim();
@@ -264,7 +316,7 @@ export class DriverApplicationsService {
     userId: string,
     dto: CreateVehicleChangeRequestDto,
   ) {
-    const documents = this.validateDocuments(dto.documents);
+    const documents = this.validateVehicleChangeDocuments(dto.documents);
 
     const make = dto.vehicle.make.trim();
     const model = dto.vehicle.model.trim();
@@ -616,16 +668,11 @@ export class DriverApplicationsService {
             );
           }
 
-          const pendingRequiredDocuments =
-            REQUIRED_DOCUMENTS.filter((requiredType) =>
-              application.documents.some(
-                (document) =>
-                  document.type === requiredType &&
-                  document.status === DocumentStatus.PENDING,
-              ),
-            );
+          const hasPendingDocuments = application.documents.some(
+            (document) => document.status === DocumentStatus.PENDING,
+          );
 
-          if (pendingRequiredDocuments.length > 0) {
+          if (hasPendingDocuments) {
             throw new ConflictException(
               'يجب مراجعة جميع المستندات المطلوبة قبل اتخاذ القرار النهائي',
             );
@@ -633,13 +680,15 @@ export class DriverApplicationsService {
 
           if (status === DriverApplicationStatus.APPROVED) {
             const missingOrRejectedDocuments =
-              REQUIRED_DOCUMENTS.filter((requiredType) =>
-                !application.documents.some(
+              APPLICATION_DOCUMENT_COUNTS.filter((requirement) => {
+                const approvedCount = application.documents.filter(
                   (document) =>
-                    document.type === requiredType &&
+                    document.type === requirement.type &&
                     document.status === DocumentStatus.APPROVED,
-                ),
-              );
+                ).length;
+
+                return approvedCount !== requirement.count;
+              });
 
             if (missingOrRejectedDocuments.length > 0) {
               throw new ConflictException(
@@ -833,7 +882,7 @@ export class DriverApplicationsService {
           }
 
           const pendingRequiredDocuments =
-            REQUIRED_DOCUMENTS.filter((requiredType) =>
+            VEHICLE_CHANGE_REQUIRED_DOCUMENTS.filter((requiredType) =>
               request.documents.some(
                 (document) =>
                   document.type === requiredType &&
@@ -851,7 +900,7 @@ export class DriverApplicationsService {
             status === VehicleChangeRequestStatus.APPROVED
           ) {
             const missingOrRejectedDocuments =
-              REQUIRED_DOCUMENTS.filter((requiredType) =>
+              VEHICLE_CHANGE_REQUIRED_DOCUMENTS.filter((requiredType) =>
                 !request.documents.some(
                   (document) =>
                     document.type === requiredType &&
