@@ -1,4 +1,3 @@
-
 import { NextRequest, NextResponse } from "next/server";
 
 const API_BASE_URL = (
@@ -130,6 +129,14 @@ function isAllowedPath(segments: string[]): boolean {
     return ["statement", "top-ups"].includes(segments[2]);
   }
 
+  if (
+    segments.length === 3 &&
+    segments[0] === "riders" &&
+    isValidId(segments[1])
+  ) {
+    return segments[2] === "wallet-operations";
+  }
+
   return false;
 }
 
@@ -147,11 +154,26 @@ async function handleRequest(
     return errorResponse("مسار العمليات المالية غير صالح", 404);
   }
 
-  if (method === "POST" && segments[2] !== "top-ups") {
+  const isDriverTopUp =
+    segments[0] === "drivers" &&
+    segments[2] === "top-ups";
+
+  const isRiderWalletOperation =
+    segments[0] === "riders" &&
+    segments[2] === "wallet-operations";
+
+  if (
+    method === "POST" &&
+    !isDriverTopUp &&
+    !isRiderWalletOperation
+  ) {
     return errorResponse("العملية المطلوبة غير مسموح بها", 405);
   }
 
-  if (method === "GET" && segments[2] === "top-ups") {
+  if (
+    method === "GET" &&
+    (isDriverTopUp || isRiderWalletOperation)
+  ) {
     return errorResponse("طريقة الطلب غير مسموح بها", 405);
   }
 
