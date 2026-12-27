@@ -1,34 +1,30 @@
 import {
-  BadRequestException,
   ConflictException,
   ForbiddenException,
-  NotFoundException,
 } from '@nestjs/common';
 
 import {
+  CommissionLedgerType,
+  PaymentMethod,
+  PaymentStatus,
   Prisma,
-  RiderWalletTxType,
+  RideStatus,
   UserRole,
   UserStatus,
+  WalletTxType,
 } from '@prisma/client';
 
-import { createHash } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
-import {
-  RiderWalletAdminService,
-  RiderWalletAdminOperation,
-} from './rider-wallet-admin.service';
+import { AdminOperationsService } from './admin-operations.service';
 
-describe('RiderWalletAdminService', () => {
-  let service: RiderWalletAdminService;
+describe('AdminOperationsService', () => {
+  let service: AdminOperationsService;
   let prisma: any;
-  let tx: any;
 
   const adminId = 'admin-1';
-  const riderId = 'rider-1';
-  const createdAt = new Date('2026-12-27T10:00:00.000Z');
+  const driverId = 'driver-1';
 
-  const decimal = (value: number | string) =>
+  const decimal = (value: number) =>
     new Prisma.Decimal(value);
 
   const activeAdmin = {
@@ -37,67 +33,58 @@ describe('RiderWalletAdminService', () => {
     status: UserStatus.ACTIVE,
   };
 
-  const input = {
-    amount: '25.50',
-    note: 'عملية مالية إدارية',
-    reference: 'REF-001',
-    idempotencyKey: 'request-key-001',
-  };
-
-  const transactionRecord = {
-    id: 'wallet-tx-1',
-    createdAt,
-  };
-
-  const response = {
-    success: true,
-    riderId,
-    transactionId: 'wallet-tx-1',
-    operation: 'TOP_UP',
-    amount: '25.5',
-    balanceBefore: '100',
-    balanceAfter: '125.5',
-    createdAt: createdAt.toISOString(),
-  };
-
   beforeEach(() => {
-    tx = {
-      $queryRaw: jest.fn()
-        .mockResolvedValueOnce([{ id: adminId }])
-        .mockResolvedValueOnce([
-          {
-            id: riderId,
-            walletBalance: decimal(100),
-          },
-        ]),
-
+    prisma = {
       user: {
         findUnique: jest.fn().mockResolvedValue(activeAdmin),
-        update: jest.fn().mockResolvedValue({ id: riderId }),
+        findMany: jest.fn().mockResolvedValue([]),
       },
 
-      idempotencyRecord: {
-        findUnique: jest.fn().mockResolvedValue(null),
-        create: jest.fn().mockResolvedValue({ id: 'idem-1' }),
+      platformFinancialSettings: {
+        findUnique: jest.fn(),
       },
 
-      riderWalletTransaction: {
-        create: jest.fn().mockResolvedValue(transactionRecord),
+      payment: {
+        aggregate: jest.fn(),
+        count: jest.fn(),
+        findMany: jest.fn(),
+      },
+
+      driverProfile: {
+        aggregate: jest.fn(),
+        count: jest.fn(),
+        findMany: jest.fn(),
+        findUnique: jest.fn(),
+        update: jest.fn(),
+      },
+
+      commissionLedger: {
+        aggregate: jest.fn(),
+        findMany: jest.fn(),
+        count: jest.fn(),
+      },
+
+      walletTransaction: {
+        findMany: jest.fn(),
+        count: jest.fn(),
+        create: jest.fn(),
       },
 
       auditLog: {
-        create: jest.fn().mockResolvedValue({ id: 'audit-1' }),
+        findMany: jest.fn(),
+        count: jest.fn(),
+        create: jest.fn(),
       },
+
+      ride: {
+        findMany: jest.fn(),
+        count: jest.fn(),
+      },
+
+      $transaction: jest.fn(),
     };
 
-    prisma = {
-      $transaction: jest.fn(
-        async (callback: (transaction: any) => Promise<unknown>) =>
-          callback(tx),
-      ),
-    };
-
-    service = new RiderWalletAdminService(
+    service = new AdminOperationsService(
       prisma as unknown as PrismaService,
     );
   });
@@ -106,508 +93,488 @@ describe('RiderWalletAdminService', () => {
     jest.clearAllMocks();
   });
 
-  describe('successful operations', () => {
-    it('tops up the rider wallet and records the operation', async () => {
-      const result = await service.executeOperation(
-        adminId,
-        riderId,
-        'TOP_UP',
-        input,
-      );
-
-      expect(result).toEqual(response);
-
-      expect(tx.user.update).toHaveBeenCalledWith({
-        where: { id: riderId },
-        data: {
-          walletBalance: decimal('125.50'),
-        },
-      });
-
-      expect(tx.riderWalletTransaction.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
-          riderId,
-          type: RiderWalletTxType.TOP_UP,
-          amount: decimal('25.50'),
-          balanceAfter: decimal('125.50'),
-          note: input.note,
-          reference: input.reference,
-          createdBy: adminId,
-          idempotencyKey: expect.any(String),
-        }),
-      });
-
-      expect(tx.auditLog.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
-          actorId: adminId,
-          action: 'RIDER_WALLET_TOP_UP',
-          entityType: 'User',
-          entityId: riderId,
-        }),
-      });
-
-      expect(tx.idempotencyRecord.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
-          userId: adminId,
-          scope: 'ADMIN_RIDER_WALLET_TOP_UP',
-          idempotencyKey: input.idempotencyKey,
-          requestHash: expect.any(String),
-          responseStatus: 201,
-        }),
-      });
-    });
-
-    it.each([
-      [
-        'ADJUSTMENT_CREDIT',
-        RiderWalletTxType.ADJUSTMENT_CREDIT,
-        'RIDER_WALLET_ADJUSTMENT_CREDIT',
-        '125.5',
-      ],
-      [
-        'REFUND',
-        RiderWalletTxType.REFUND,
-        'RIDER_WALLET_REFUND',
-        '125.5',
-      ],
-    ] as const)(
-      'executes %s as a credit operation',
-      async (operation, type, auditAction, expectedBalance) => {
-        const result = await service.executeOperation(
-          adminId,
-          riderId,
-          operation,
-          input,
-        );
-
-        expect(result.balanceAfter).toBe(expectedBalance);
-
-        expect(tx.riderWalletTransaction.create).toHaveBeenCalledWith({
-          data: expect.objectContaining({
-            type,
-            balanceAfter: decimal(expectedBalance),
-          }),
-        });
-
-        expect(tx.auditLog.create).toHaveBeenCalledWith({
-          data: expect.objectContaining({
-            action: auditAction,
-          }),
-        });
-      },
-    );
-
-    it('executes ADJUSTMENT_DEBIT without allowing a negative balance', async () => {
-      const result = await service.executeOperation(
-        adminId,
-        riderId,
-        'ADJUSTMENT_DEBIT',
-        input,
-      );
-
-      expect(result.balanceBefore).toBe('100');
-      expect(result.balanceAfter).toBe('74.5');
-
-      expect(tx.user.update).toHaveBeenCalledWith({
-        where: { id: riderId },
-        data: {
-          walletBalance: decimal('74.50'),
-        },
-      });
-
-      expect(tx.riderWalletTransaction.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
-          type: RiderWalletTxType.ADJUSTMENT_DEBIT,
-          amount: decimal('25.50'),
-          balanceAfter: decimal('74.50'),
-        }),
-      });
-
-      expect(tx.auditLog.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
-          action: 'RIDER_WALLET_ADJUSTMENT_DEBIT',
-        }),
-      });
-    });
-
-    it('stores the original idempotency key separately from the wallet transaction key', async () => {
-      await service.executeOperation(
-        adminId,
-        riderId,
-        'TOP_UP',
-        input,
-      );
-
-      const walletData =
-        tx.riderWalletTransaction.create.mock.calls[0][0].data;
-
-      const idempotencyData =
-        tx.idempotencyRecord.create.mock.calls[0][0].data;
-
-      const expectedWalletKey = createHash('sha256')
-        .update(
-          JSON.stringify({
-            adminId,
-            scope: 'ADMIN_RIDER_WALLET_TOP_UP',
-            idempotencyKey: input.idempotencyKey,
-          }),
-        )
-        .digest('hex');
-
-      expect(walletData.idempotencyKey).toBe(expectedWalletKey);
-      expect(walletData.idempotencyKey).not.toBe(input.idempotencyKey);
-      expect(idempotencyData.idempotencyKey).toBe(input.idempotencyKey);
-    });
-
-    it('locks the admin and rider records inside the transaction', async () => {
-      await service.executeOperation(
-        adminId,
-        riderId,
-        'TOP_UP',
-        input,
-      );
-
-      expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
-      expect(tx.user.findUnique).toHaveBeenCalledWith({
-        where: { id: adminId },
-        select: {
-          id: true,
-          role: true,
-          status: true,
-        },
-      });
-    });
-  });
-
-  describe('authorization', () => {
-    it('rejects when the admin record does not exist', async () => {
-      tx.$queryRaw.mockReset().mockResolvedValueOnce([]);
-
-      await expect(
-        service.executeOperation(
-          adminId,
-          riderId,
-          'TOP_UP',
-          input,
-        ),
-      ).rejects.toThrow(ForbiddenException);
-
-      expect(tx.riderWalletTransaction.create).not.toHaveBeenCalled();
-    });
-
-    it('rejects a user who is not an admin', async () => {
-      tx.user.findUnique.mockResolvedValue({
-        ...activeAdmin,
+  describe('admin authorization', () => {
+    it('rejects a user who is not an active admin', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        id: adminId,
         role: UserRole.USER,
+        status: UserStatus.ACTIVE,
       });
 
       await expect(
-        service.executeOperation(
-          adminId,
-          riderId,
-          'TOP_UP',
-          input,
-        ),
+        service.getOverview(adminId),
       ).rejects.toThrow(ForbiddenException);
 
-      expect(tx.user.update).not.toHaveBeenCalled();
+      expect(
+        prisma.platformFinancialSettings.findUnique,
+      ).not.toHaveBeenCalled();
     });
 
     it('rejects a suspended admin', async () => {
-      tx.user.findUnique.mockResolvedValue({
+      prisma.user.findUnique.mockResolvedValue({
         ...activeAdmin,
         status: UserStatus.SUSPENDED,
       });
 
       await expect(
-        service.executeOperation(
-          adminId,
-          riderId,
-          'TOP_UP',
-          input,
-        ),
+        service.getOverview(adminId),
       ).rejects.toThrow(ForbiddenException);
-
-      expect(tx.riderWalletTransaction.create).not.toHaveBeenCalled();
     });
   });
 
-  describe('validation', () => {
-    it.each([
-      ['zero amount', '0'],
-      ['negative amount', '-10'],
-      ['invalid amount', 'abc'],
-      ['too many decimal places', '10.999'],
-      ['amount above limit', '1000000.01'],
-      ['empty amount', ''],
-    ])('rejects %s', async (_description, amount) => {
-      await expect(
-        service.executeOperation(
-          adminId,
-          riderId,
-          'TOP_UP',
-          {
-            ...input,
-            amount,
-          },
-        ),
-      ).rejects.toThrow(BadRequestException);
+  describe('getOverview', () => {
+    it('counts only paid cash payments for completed rides', async () => {
+      prisma.platformFinancialSettings.findUnique.mockResolvedValue({
+        driverCreditLimit: decimal(-30),
+      });
 
-      expect(prisma.$transaction).not.toHaveBeenCalled();
-    });
+      prisma.payment.aggregate
+        .mockResolvedValueOnce({
+          _count: { _all: 8 },
+          _sum: { amount: decimal(240) },
+        })
+        .mockResolvedValueOnce({
+          _count: { _all: 6 },
+          _sum: { amount: decimal(180) },
+        });
 
-    it('rejects a note shorter than three characters', async () => {
-      await expect(
-        service.executeOperation(
-          adminId,
-          riderId,
-          'TOP_UP',
-          {
-            ...input,
-            note: 'ab',
-          },
-        ),
-      ).rejects.toThrow(BadRequestException);
+      prisma.payment.count
+        .mockResolvedValueOnce(2)
+        .mockResolvedValueOnce(1);
 
-      expect(prisma.$transaction).not.toHaveBeenCalled();
-    });
-
-    it('rejects an empty idempotency key', async () => {
-      await expect(
-        service.executeOperation(
-          adminId,
-          riderId,
-          'TOP_UP',
-          {
-            ...input,
-            idempotencyKey: '',
-          },
-        ),
-      ).rejects.toThrow(BadRequestException);
-
-      expect(prisma.$transaction).not.toHaveBeenCalled();
-    });
-
-    it('rejects an invalid admin identifier', async () => {
-      await expect(
-        service.executeOperation(
-          ' ',
-          riderId,
-          'TOP_UP',
-          input,
-        ),
-      ).rejects.toThrow(BadRequestException);
-
-      expect(prisma.$transaction).not.toHaveBeenCalled();
-    });
-
-    it('rejects an invalid rider identifier', async () => {
-      await expect(
-        service.executeOperation(
-          adminId,
-          ' ',
-          'TOP_UP',
-          input,
-        ),
-      ).rejects.toThrow(BadRequestException);
-
-      expect(prisma.$transaction).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('rider wallet balance', () => {
-    it('rejects an operation when the rider does not exist', async () => {
-      tx.$queryRaw
-        .mockReset()
-        .mockResolvedValueOnce([{ id: adminId }])
-        .mockResolvedValueOnce([]);
-
-      await expect(
-        service.executeOperation(
-          adminId,
-          riderId,
-          'TOP_UP',
-          input,
-        ),
-      ).rejects.toThrow(NotFoundException);
-
-      expect(tx.user.update).not.toHaveBeenCalled();
-      expect(tx.riderWalletTransaction.create).not.toHaveBeenCalled();
-    });
-
-    it('rejects a debit that exceeds the available balance', async () => {
-      tx.$queryRaw
-        .mockReset()
-        .mockResolvedValueOnce([{ id: adminId }])
-        .mockResolvedValueOnce([
-          {
-            id: riderId,
-            walletBalance: decimal(10),
-          },
-        ]);
-
-      await expect(
-        service.executeOperation(
-          adminId,
-          riderId,
-          'ADJUSTMENT_DEBIT',
-          input,
-        ),
-      ).rejects.toThrow(BadRequestException);
-
-      expect(tx.user.update).not.toHaveBeenCalled();
-      expect(tx.riderWalletTransaction.create).not.toHaveBeenCalled();
-      expect(tx.auditLog.create).not.toHaveBeenCalled();
-    });
-
-    it('allows a debit equal to the complete available balance', async () => {
-      tx.$queryRaw
-        .mockReset()
-        .mockResolvedValueOnce([{ id: adminId }])
-        .mockResolvedValueOnce([
-          {
-            id: riderId,
-            walletBalance: decimal('25.50'),
-          },
-        ]);
-
-      const result = await service.executeOperation(
-        adminId,
-        riderId,
-        'ADJUSTMENT_DEBIT',
-        input,
-      );
-
-      expect(result.balanceAfter).toBe('0');
-
-      expect(tx.user.update).toHaveBeenCalledWith({
-        where: { id: riderId },
-        data: {
-          walletBalance: decimal('0'),
+      prisma.driverProfile.aggregate.mockResolvedValue({
+        _sum: {
+          walletBalance: decimal(-45),
         },
       });
+
+      prisma.commissionLedger.aggregate.mockResolvedValue({
+        _sum: {
+          amount: decimal(35),
+        },
+      });
+
+      prisma.driverProfile.count
+        .mockResolvedValueOnce(12)
+        .mockResolvedValueOnce(3);
+
+      prisma.walletTransaction.findMany.mockResolvedValue([]);
+
+      const result = await service.getOverview(adminId);
+
+      expect(result.cashPayments).toEqual({
+        paidCount: 8,
+        paidAmount: '240',
+        pendingCount: 2,
+        failedCount: 1,
+        completedCount: 6,
+        completedAmount: '180',
+      });
+
+      expect(result.drivers).toEqual({
+        total: 12,
+        belowCreditLimit: 3,
+        creditLimit: '-30',
+      });
+
+      expect(result.finance).toEqual({
+        totalWalletBalance: '-45',
+        totalChargedCommissions: '35',
+      });
+
+      expect(prisma.payment.aggregate).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          where: {
+            method: PaymentMethod.CASH,
+            status: PaymentStatus.PAID,
+            ride: {
+              status: RideStatus.COMPLETED,
+            },
+          },
+        }),
+      );
+    });
+
+    it('uses zero values when financial settings or totals are missing', async () => {
+      prisma.platformFinancialSettings.findUnique.mockResolvedValue(null);
+
+      prisma.payment.aggregate.mockResolvedValue({
+        _count: { _all: 0 },
+        _sum: { amount: null },
+      });
+
+      prisma.payment.count.mockResolvedValue(0);
+
+      prisma.driverProfile.aggregate.mockResolvedValue({
+        _sum: { walletBalance: null },
+      });
+
+      prisma.commissionLedger.aggregate.mockResolvedValue({
+        _sum: { amount: null },
+      });
+
+      prisma.driverProfile.count.mockResolvedValue(0);
+      prisma.walletTransaction.findMany.mockResolvedValue([]);
+
+      const result = await service.getOverview(adminId);
+
+      expect(result.cashPayments.paidAmount).toBe('0');
+      expect(result.cashPayments.completedAmount).toBe('0');
+      expect(result.drivers.creditLimit).toBe('0');
+      expect(result.drivers.belowCreditLimit).toBe(0);
+      expect(result.finance.totalWalletBalance).toBe('0');
+      expect(result.finance.totalChargedCommissions).toBe('0');
+
+      expect(prisma.driverProfile.count).toHaveBeenCalledTimes(1);
     });
   });
 
-  describe('idempotency', () => {
-    it('returns the saved response without repeating the operation', async () => {
-      tx.idempotencyRecord.findUnique.mockResolvedValue({
-        requestHash: createHash('sha256')
-          .update(
-            JSON.stringify({
-              riderId,
-              operation: 'TOP_UP',
-              amount: '25.50',
-              note: input.note,
-              reference: input.reference,
-            }),
-          )
-          .digest('hex'),
-        responseBody: response,
-      });
+  describe('listWalletTransactions', () => {
+    it('applies search to transaction, ride, note, driver name and phone', async () => {
+      const createdAt = new Date('2026-12-26T10:00:00.000Z');
 
-      const result = await service.executeOperation(
-        adminId,
-        riderId,
-        'TOP_UP',
-        input,
+      prisma.walletTransaction.findMany.mockResolvedValue([
+        {
+          id: 'wallet-tx-1',
+          type: WalletTxType.TOP_UP,
+          amount: decimal(20),
+          balanceAfter: decimal(5),
+          rideId: null,
+          note: 'manual top up',
+          createdBy: adminId,
+          createdAt,
+          driver: {
+            id: driverId,
+            user: {
+              id: 'driver-user-1',
+              fullName: 'Test Driver',
+              phone: '+218900000000',
+            },
+          },
+        },
+      ]);
+
+      prisma.walletTransaction.count.mockResolvedValue(1);
+
+      prisma.$transaction.mockImplementation(
+        async (operations: Promise<unknown>[]) =>
+          Promise.all(operations),
       );
 
-      expect(result).toEqual(response);
+      const result = await service.listWalletTransactions(
+        adminId,
+        {
+          search: 'Test Driver',
+          page: 1,
+          limit: 20,
+        },
+      );
 
-      expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
-      expect(tx.user.update).not.toHaveBeenCalled();
-      expect(tx.riderWalletTransaction.create).not.toHaveBeenCalled();
-      expect(tx.auditLog.create).not.toHaveBeenCalled();
-      expect(tx.idempotencyRecord.create).not.toHaveBeenCalled();
+      const query = prisma.walletTransaction.findMany.mock.calls[0][0];
+
+      expect(query.where.OR).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: expect.any(Object),
+          }),
+          expect.objectContaining({
+            rideId: expect.any(Object),
+          }),
+          expect.objectContaining({
+            note: expect.any(Object),
+          }),
+          expect.objectContaining({
+            driver: expect.any(Object),
+          }),
+        ]),
+      );
+
+      expect(
+        query.where.OR.some(
+          (item: any) =>
+            item.driver?.is?.user?.is?.fullName,
+        ),
+      ).toBe(true);
+
+      expect(
+        query.where.OR.some(
+          (item: any) =>
+            item.driver?.is?.user?.is?.phone,
+        ),
+      ).toBe(true);
+
+      expect(
+        prisma.walletTransaction.count,
+      ).toHaveBeenCalledWith({
+        where: query.where,
+      });
+
+      expect(result.pagination.total).toBe(1);
+      expect(result.items[0].driver.fullName).toBe('Test Driver');
+      expect(result.items[0].amount).toBe('20');
+    });
+  });
+
+  describe('listAuditLogs', () => {
+    it('returns the actor details for each audit log', async () => {
+      const createdAt = new Date('2026-12-26T11:00:00.000Z');
+
+      prisma.auditLog.findMany.mockResolvedValue([
+        {
+          id: 'audit-1',
+          actorId: adminId,
+          action: 'DRIVER_WALLET_TOP_UP',
+          entityType: 'DriverProfile',
+          entityId: driverId,
+          meta: {},
+          createdAt,
+        },
+      ]);
+
+      prisma.auditLog.count.mockResolvedValue(1);
+
+      prisma.user.findMany.mockResolvedValue([
+        {
+          id: adminId,
+          fullName: 'Platform Admin',
+          phone: '+218911111111',
+          role: UserRole.ADMIN,
+        },
+      ]);
+
+      prisma.$transaction.mockImplementation(
+        async (operations: Promise<unknown>[]) =>
+          Promise.all(operations),
+      );
+
+      const result = await service.listAuditLogs(adminId);
+
+      expect(prisma.user.findMany).toHaveBeenCalledWith({
+        where: {
+          id: {
+            in: [adminId],
+          },
+        },
+        select: {
+          id: true,
+          fullName: true,
+          phone: true,
+          role: true,
+        },
+      });
+
+      expect(result.items[0].actor).toEqual({
+        id: adminId,
+        fullName: 'Platform Admin',
+        phone: '+218911111111',
+        role: UserRole.ADMIN,
+      });
+
+      expect(result.pagination.total).toBe(1);
+    });
+
+    it('does not query users when audit logs have no actor IDs', async () => {
+      prisma.auditLog.findMany.mockResolvedValue([
+        {
+          id: 'audit-system',
+          actorId: null,
+          action: 'SYSTEM_EVENT',
+          entityType: 'System',
+          entityId: 'system-1',
+          meta: {},
+          createdAt: new Date(),
+        },
+      ]);
+
+      prisma.auditLog.count.mockResolvedValue(1);
+
+      prisma.$transaction.mockImplementation(
+        async (operations: Promise<unknown>[]) =>
+          Promise.all(operations),
+      );
+
+      const result = await service.listAuditLogs(adminId);
+
+      expect(prisma.user.findMany).not.toHaveBeenCalled();
+      expect(result.items[0].actor).toBeNull();
+    });
+  });
+
+  describe('topUpDriverWallet', () => {
+    const validInput = {
+      amount: '10.00',
+      note: 'Wallet top up',
+      reference: 'REF-001',
+      idempotencyKey: 'top-up-key-001',
+    };
+
+    it('rejects invalid amounts before starting a transaction', async () => {
+      await expect(
+        service.topUpDriverWallet(
+          adminId,
+          driverId,
+          {
+            ...validInput,
+            amount: '-10',
+          },
+        ),
+      ).rejects.toThrow();
+
+      expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
     it('rejects reuse of an idempotency key for a different request', async () => {
-      tx.idempotencyRecord.findUnique.mockResolvedValue({
-        requestHash: 'different-request-hash',
-        responseBody: response,
-      });
+      const tx = {
+        $queryRaw: jest.fn().mockResolvedValue([]),
 
-      await expect(
-        service.executeOperation(
-          adminId,
-          riderId,
-          'TOP_UP',
-          input,
-        ),
-      ).rejects.toThrow(ConflictException);
+        user: {
+          findUnique: jest.fn().mockResolvedValue(activeAdmin),
+        },
 
-      expect(tx.user.update).not.toHaveBeenCalled();
-      expect(tx.riderWalletTransaction.create).not.toHaveBeenCalled();
-    });
+        idempotencyRecord: {
+          findUnique: jest.fn().mockResolvedValue({
+            requestHash: 'different-request-hash',
+            responseBody: {
+              success: true,
+            },
+          }),
+        },
 
-    it('rejects an existing idempotency record without a saved response', async () => {
-      tx.idempotencyRecord.findUnique.mockResolvedValue({
-        requestHash: createHash('sha256')
-          .update(
-            JSON.stringify({
-              riderId,
-              operation: 'TOP_UP',
-              amount: '25.50',
-              note: input.note,
-              reference: input.reference,
-            }),
-          )
-          .digest('hex'),
-        responseBody: null,
-      });
+        driverProfile: {
+          update: jest.fn(),
+        },
 
-      await expect(
-        service.executeOperation(
-          adminId,
-          riderId,
-          'TOP_UP',
-          input,
-        ),
-      ).rejects.toThrow(ConflictException);
+        walletTransaction: {
+          create: jest.fn(),
+        },
 
-      expect(tx.user.update).not.toHaveBeenCalled();
-      expect(tx.riderWalletTransaction.create).not.toHaveBeenCalled();
-    });
-  });
+        auditLog: {
+          create: jest.fn(),
+        },
 
-  describe('transaction failures', () => {
-    it('propagates an audit log failure so the database transaction can roll back', async () => {
-      tx.auditLog.create.mockRejectedValue(
-        new Error('Audit log write failed'),
+        idempotencyRecordCreate: jest.fn(),
+      };
+
+      prisma.$transaction.mockImplementation(
+        async (callback: (transaction: any) => unknown) =>
+          callback(tx),
       );
 
       await expect(
-        service.executeOperation(
+        service.topUpDriverWallet(
           adminId,
-          riderId,
-          'TOP_UP',
-          input,
+          driverId,
+          validInput,
         ),
-      ).rejects.toThrow('Audit log write failed');
+      ).rejects.toThrow(ConflictException);
 
-      expect(tx.user.update).toHaveBeenCalled();
-      expect(tx.riderWalletTransaction.create).toHaveBeenCalled();
-      expect(tx.idempotencyRecord.create).not.toHaveBeenCalled();
+      expect(tx.driverProfile.update).not.toHaveBeenCalled();
+      expect(tx.walletTransaction.create).not.toHaveBeenCalled();
+      expect(tx.auditLog.create).not.toHaveBeenCalled();
     });
 
-    it('propagates an idempotency record failure', async () => {
-      tx.idempotencyRecord.create.mockRejectedValue(
-        new Error('Idempotency record write failed'),
+    it('updates the wallet and records the transaction, audit log and idempotency key', async () => {
+      const createdAt = new Date('2026-12-26T12:00:00.000Z');
+
+      const tx = {
+        $queryRaw: jest.fn()
+          .mockResolvedValueOnce([])
+          .mockResolvedValueOnce([
+            {
+              id: driverId,
+              walletBalance: decimal(-35),
+            },
+          ]),
+
+        user: {
+          findUnique: jest.fn().mockResolvedValue(activeAdmin),
+        },
+
+        idempotencyRecord: {
+          findUnique: jest.fn().mockResolvedValue(null),
+          create: jest.fn().mockResolvedValue({}),
+        },
+
+        driverProfile: {
+          update: jest.fn().mockResolvedValue({}),
+        },
+
+        walletTransaction: {
+          create: jest.fn().mockResolvedValue({
+            id: 'wallet-tx-new',
+            createdAt,
+          }),
+        },
+
+        auditLog: {
+          create: jest.fn().mockResolvedValue({}),
+        },
+      };
+
+      prisma.$transaction.mockImplementation(
+        async (callback: (transaction: any) => unknown) =>
+          callback(tx),
       );
 
-      await expect(
-        service.executeOperation(
-          adminId,
-          riderId,
-          'TOP_UP',
-          input,
-        ),
-      ).rejects.toThrow('Idempotency record write failed');
+      const result = await service.topUpDriverWallet(
+        adminId,
+        driverId,
+        validInput,
+      );
 
-      expect(tx.user.update).toHaveBeenCalled();
-      expect(tx.riderWalletTransaction.create).toHaveBeenCalled();
-      expect(tx.auditLog.create).toHaveBeenCalled();
+      expect(result).toEqual({
+        success: true,
+        driverId,
+        walletTransactionId: 'wallet-tx-new',
+        amount: '10',
+        balanceBefore: '-35',
+        balanceAfter: '-25',
+        createdAt: createdAt.toISOString(),
+      });
+
+      expect(tx.driverProfile.update).toHaveBeenCalledWith({
+        where: {
+          id: driverId,
+        },
+        data: {
+          walletBalance: decimal(-25),
+        },
+      });
+
+      expect(tx.walletTransaction.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            driverId,
+            type: WalletTxType.TOP_UP,
+            amount: decimal(10),
+            balanceAfter: decimal(-25),
+            createdBy: adminId,
+          }),
+        }),
+      );
+
+      expect(tx.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            actorId: adminId,
+            action: 'DRIVER_WALLET_TOP_UP',
+            entityType: 'DriverProfile',
+            entityId: driverId,
+          }),
+        }),
+      );
+
+      expect(tx.idempotencyRecord.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            userId: adminId,
+            scope: 'ADMIN_DRIVER_WALLET_TOP_UP',
+            idempotencyKey: validInput.idempotencyKey,
+            expiresAt: new Date('9999-12-31T23:59:59.999Z'),
+          }),
+        }),
+      );
     });
   });
 });
