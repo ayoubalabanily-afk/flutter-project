@@ -184,12 +184,17 @@ export default function RiderWalletSection() {
   useEffect(() => {
     let active = true;
 
-    setSearchLoading(true);
-    setSearchError("");
+    Promise.resolve()
+      .then(() => {
+        if (!active) return null;
 
-    searchRiders(appliedSearch)
+        setSearchLoading(true);
+        setSearchError("");
+
+        return searchRiders(appliedSearch);
+      })
       .then((result) => {
-        if (!active) return;
+        if (!active || !result) return;
 
         setRiders(result);
       })
@@ -211,14 +216,10 @@ export default function RiderWalletSection() {
 
   useEffect(() => {
     if (!selectedRiderId) {
-      setStatement(null);
       return;
     }
 
     let active = true;
-
-    setStatementLoading(true);
-    setStatementError("");
 
     const query: RiderWalletStatementQuery = {
       page: statementPage,
@@ -232,10 +233,20 @@ export default function RiderWalletSection() {
       ...(dateTo ? { dateTo } : {}),
     };
 
-    adminOperationsApi
-      .getRiderWalletStatement(selectedRiderId, query)
+    Promise.resolve()
+      .then(() => {
+        if (!active) return null;
+
+        setStatementLoading(true);
+        setStatementError("");
+
+        return adminOperationsApi.getRiderWalletStatement(
+          selectedRiderId,
+          query,
+        );
+      })
       .then((result) => {
-        if (!active) return;
+        if (!active || !result) return;
 
         setStatement(result);
       })
