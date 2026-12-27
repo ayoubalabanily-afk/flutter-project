@@ -162,29 +162,29 @@ describe('Vehicle change request flow (real database)', () => {
     },
     documents: [
       {
+        type: 'PROFILE_PHOTO',
+        fileKey: `vehicle-change-test/${runSuffix}/profile-photo.jpg`,
+      },
+      {
         type: 'DRIVER_LICENSE',
         fileKey: `vehicle-change-test/${runSuffix}/license.jpg`,
-      },
-      {
-        type: 'NATIONAL_ID',
-        fileKey: `vehicle-change-test/${runSuffix}/national-id.jpg`,
-      },
-      {
-        type: 'VEHICLE_REGISTRATION',
-        fileKey: `vehicle-change-test/${runSuffix}/registration.jpg`,
       },
       {
         type: 'VEHICLE_INSURANCE',
         fileKey: `vehicle-change-test/${runSuffix}/insurance.jpg`,
       },
       {
+        type: 'VEHICLE_REGISTRATION',
+        fileKey: `vehicle-change-test/${runSuffix}/registration.jpg`,
+      },
+      ...Array.from({ length: 4 }, (_, index) => ({
         type: 'VEHICLE_PHOTO_EXTERIOR',
-        fileKey: `vehicle-change-test/${runSuffix}/exterior.jpg`,
-      },
-      {
+        fileKey: `vehicle-change-test/${runSuffix}/exterior-${index + 1}.jpg`,
+      })),
+      ...Array.from({ length: 4 }, (_, index) => ({
         type: 'VEHICLE_PHOTO_INTERIOR',
-        fileKey: `vehicle-change-test/${runSuffix}/interior.jpg`,
-      },
+        fileKey: `vehicle-change-test/${runSuffix}/interior-${index + 1}.jpg`,
+      })),
     ],
   };
 
@@ -367,6 +367,7 @@ describe('Vehicle change request flow (real database)', () => {
     expect(applicationResponse.status).toBe(201);
     expect(application.id).toBeTruthy();
     expect(application.status).toBe('PENDING');
+    expect(application.documents).toHaveLength(12);
 
     await approveAllDocuments(application.documents);
 
