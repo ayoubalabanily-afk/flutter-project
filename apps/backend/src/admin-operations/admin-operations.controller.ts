@@ -1,4 +1,3 @@
-
 import {
   BadRequestException,
   Body,
@@ -18,6 +17,10 @@ import {
 
 import { JwtAuthGuard } from '../auth/jwt.guard';
 import { AdminOperationsService } from './admin-operations.service';
+import {
+  RiderWalletAdminOperation,
+  RiderWalletAdminService,
+} from './rider-wallet-admin.service';
 
 interface AuthenticatedRequest {
   user: {
@@ -33,11 +36,20 @@ interface TopUpBody {
   idempotencyKey: string;
 }
 
+interface RiderWalletOperationBody {
+  operation: RiderWalletAdminOperation;
+  amount: string | number;
+  note: string;
+  reference?: string;
+  idempotencyKey: string;
+}
+
 @Controller('admin/operations')
 @UseGuards(JwtAuthGuard)
 export class AdminOperationsController {
   constructor(
     private readonly operations: AdminOperationsService,
+    private readonly riderWalletAdmin: RiderWalletAdminService,
   ) {}
 
   private parsePositiveInteger(
@@ -335,6 +347,53 @@ export class AdminOperationsController {
     return this.operations.topUpDriverWallet(
       req.user.id,
       driverId,
+      {
+        amount: body.amount,
+        note: body.note,
+        reference: body.reference,
+        idempotencyKey: body.idempotencyKey,
+      },
+    );
+  }
+
+  @Post('riders/:id/wallet-operations')
+  executeRiderWalletOperation(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') riderId: string,
+    @Body() body: RiderWalletOperationBody,
+  ) {
+    this.validateId(riderId);
+
+    if (
+      !body ||
+      typeof body !== 'object' ||
+      Array.isArray(body)
+    ) {
+      throw new BadRequestException(
+        'بيانات عملية محفظة الراكب غير صالحة',
+      );
+    }
+
+    const allowedOperations:
+      readonly RiderWalletAdminOperation[] = [
+        'TOP_UP',
+        'ADJUSTMENT_CREDIT',
+        'ADJUSTMENT_DEBIT',
+        'REFUND',
+      ];
+
+    if (
+      !allowedOperations.includes(body.operation)
+    ) {
+      throw new BadRequestException(
+        'نوع عملية محفظة الراكب غير صالح',
+      );
+    }
+
+    return this.riderWalletAdmin.executeOperation(
+      req.user.id,
+      riderId,
+      body.operation,
       {
         amount: body.amount,
         note: body.note,
