@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import DriversWalletSection from "./drivers-wallet-section";
+import RiderWalletSection from "./rider-wallet-section";
 import {
   adminOperationsApi,
   type CashPayment,
@@ -882,6 +883,7 @@ export default function OperationsPage() {
         )}
 
         <DriversWalletSection />
+        <RiderWalletSection />
 
         <footer className="operations-footer">
           MISHWAR ADMINISTRATION
