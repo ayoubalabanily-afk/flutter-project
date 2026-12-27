@@ -134,7 +134,10 @@ function isAllowedPath(segments: string[]): boolean {
     segments[0] === "riders" &&
     isValidId(segments[1])
   ) {
-    return segments[2] === "wallet-operations";
+    return [
+      "wallet-operations",
+      "statement",
+    ].includes(segments[2]);
   }
 
   return false;
@@ -162,6 +165,10 @@ async function handleRequest(
     segments[0] === "riders" &&
     segments[2] === "wallet-operations";
 
+  const isRiderStatement =
+    segments[0] === "riders" &&
+    segments[2] === "statement";
+
   if (
     method === "POST" &&
     !isDriverTopUp &&
@@ -173,6 +180,13 @@ async function handleRequest(
   if (
     method === "GET" &&
     (isDriverTopUp || isRiderWalletOperation)
+  ) {
+    return errorResponse("طريقة الطلب غير مسموح بها", 405);
+  }
+
+  if (
+    method === "POST" &&
+    isRiderStatement
   ) {
     return errorResponse("طريقة الطلب غير مسموح بها", 405);
   }
