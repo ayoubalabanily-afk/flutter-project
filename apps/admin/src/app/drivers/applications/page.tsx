@@ -86,36 +86,12 @@ const navigation = [
 ];
 
 const REQUIRED_DOCUMENTS = [
-  {
-    type: "PROFILE_PHOTO",
-    label: "الصورة الشخصية",
-    count: 1,
-  },
-  {
-    type: "DRIVER_LICENSE",
-    label: "رخصة القيادة",
-    count: 1,
-  },
-  {
-    type: "VEHICLE_INSURANCE",
-    label: "تأمين المركبة",
-    count: 1,
-  },
-  {
-    type: "VEHICLE_REGISTRATION",
-    label: "كتيب السيارة",
-    count: 1,
-  },
-  {
-    type: "VEHICLE_PHOTO_EXTERIOR",
-    label: "صور السيارة الخارجية",
-    count: 4,
-  },
-  {
-    type: "VEHICLE_PHOTO_INTERIOR",
-    label: "صور السيارة الداخلية",
-    count: 4,
-  },
+  { type: "PROFILE_PHOTO", label: "الصورة الشخصية", count: 1 },
+  { type: "DRIVER_LICENSE", label: "رخصة القيادة", count: 1 },
+  { type: "VEHICLE_INSURANCE", label: "تأمين المركبة", count: 1 },
+  { type: "VEHICLE_REGISTRATION", label: "كتيب السيارة", count: 1 },
+  { type: "VEHICLE_PHOTO_EXTERIOR", label: "صور السيارة الخارجية", count: 4 },
+  { type: "VEHICLE_PHOTO_INTERIOR", label: "صور السيارة الداخلية", count: 4 },
 ] as const;
 
 const statusLabels: Record<string, string> = {
@@ -138,7 +114,6 @@ function formatDate(value: string | null) {
   if (!value) return "—";
 
   const date = new Date(value);
-
   if (Number.isNaN(date.getTime())) return "—";
 
   return new Intl.DateTimeFormat("ar-LY", {
@@ -159,11 +134,7 @@ function isAdminSession(
     return false;
   }
 
-  const data = value as {
-    success?: unknown;
-    user?: unknown;
-  };
-
+  const data = value as { success?: unknown; user?: unknown };
   if (
     data.success !== true ||
     typeof data.user !== "object" ||
@@ -173,7 +144,6 @@ function isAdminSession(
   }
 
   const user = data.user as Record<string, unknown>;
-
   return (
     typeof user.id === "string" &&
     typeof user.phone === "string" &&
@@ -198,9 +168,7 @@ async function fetchDriverApplications(): Promise<DriverApplication[]> {
 
   if (!response.ok) {
     const message =
-      typeof data === "object" &&
-      data !== null &&
-      "message" in data
+      typeof data === "object" && data !== null && "message" in data
         ? String(data.message)
         : "تعذر تحميل طلبات السائقين";
 
@@ -271,7 +239,6 @@ export default function DriverApplicationsPage() {
         });
 
         const data: unknown = await response.json().catch(() => null);
-
         if (!active) return;
 
         if (!response.ok || !isAdminSession(data)) {
@@ -298,28 +265,38 @@ export default function DriverApplicationsPage() {
     };
   }, [router]);
 
-  const loadApplications = useCallback(async () => {
-    try {
-      const data = await fetchDriverApplications();
-
-      setApplications(data);
-
-      setSelected((current) => {
-        if (!current) return null;
-        return data.find((item) => item.id === current.id) ?? null;
-      });
-    } catch (exception) {
-      setError(getErrorMessage(exception));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
     if (!user) return;
 
+    let active = true;
+
+    async function loadApplications() {
+      try {
+        const data = await fetchDriverApplications();
+        if (!active) return;
+
+        setApplications(data);
+        setSelected((current) => {
+          if (!current) return null;
+          return data.find((item) => item.id === current.id) ?? null;
+        });
+      } catch (exception) {
+        if (active) {
+          setError(getErrorMessage(exception));
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
     void loadApplications();
-  }, [user, refreshVersion, loadApplications]);
+
+    return () => {
+      active = false;
+    };
+  }, [user, refreshVersion]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -398,19 +375,13 @@ export default function DriverApplicationsPage() {
       };
 
       setApplications((current) => current.map(updateApplication));
-      setSelected((current) =>
-        current ? updateApplication(current) : current,
-      );
+      setSelected((current) => (current ? updateApplication(current) : current));
     },
     [],
   );
 
   const submitDocumentReview = useCallback(
-    async (
-      documentId: string,
-      status: ReviewStatus,
-      note?: string,
-    ) => {
+    async (documentId: string, status: ReviewStatus, note?: string) => {
       if (!selected) return;
 
       setReviewBusyDocumentId(documentId);
@@ -441,9 +412,7 @@ export default function DriverApplicationsPage() {
 
         if (!response.ok) {
           const message =
-            typeof data === "object" &&
-            data !== null &&
-            "message" in data
+            typeof data === "object" && data !== null && "message" in data
               ? String(data.message)
               : "تعذرت مراجعة المستند";
 
@@ -451,10 +420,8 @@ export default function DriverApplicationsPage() {
         }
 
         updateDocumentStatus(selected.id, documentId, status, note);
-
         setRejectingDocumentId("");
         setRejectionNote("");
-
         setReviewSuccess(
           status === "APPROVED"
             ? "تم اعتماد المستند بنجاح."
@@ -494,21 +461,16 @@ export default function DriverApplicationsPage() {
     : [];
 
   const pendingRequiredDocuments = requiredDocumentGroups.filter(
-    (group) =>
-      !group.countMatches ||
-      group.pendingCount > 0,
+    (group) => !group.countMatches || group.pendingCount > 0,
   );
 
   const unapprovedRequiredDocuments = requiredDocumentGroups.filter(
-    (group) =>
-      !group.countMatches ||
-      group.approvedCount !== group.count,
+    (group) => !group.countMatches || group.approvedCount !== group.count,
   );
 
   const approvedDocumentCount = selected
-    ? selected.documents.filter(
-        (document) => document.status === "APPROVED",
-      ).length
+    ? selected.documents.filter((document) => document.status === "APPROVED")
+        .length
     : 0;
 
   const allRequiredDocumentsPresent =
@@ -520,22 +482,16 @@ export default function DriverApplicationsPage() {
     Boolean(selected) &&
     selected?.status === "PENDING" &&
     allRequiredDocumentsPresent &&
-    selected?.documents.every(
-      (document) => document.status !== "PENDING",
-    ) &&
+    selected?.documents.every((document) => document.status !== "PENDING") &&
     !decisionBusy &&
     !reviewBusyDocumentId;
 
   const canApprove =
     canMakeFinalDecision &&
     unapprovedRequiredDocuments.length === 0 &&
-    selected?.documents.every(
-      (document) => document.status === "APPROVED",
-    );
+    selected?.documents.every((document) => document.status === "APPROVED");
 
-  const submitFinalDecision = async (
-    status: "APPROVED" | "REJECTED",
-  ) => {
+  const submitFinalDecision = async (status: "APPROVED" | "REJECTED") => {
     if (!selected || !canMakeFinalDecision) return;
 
     const reason = decisionRejectionReason.trim();
@@ -576,9 +532,7 @@ export default function DriverApplicationsPage() {
           },
           body: JSON.stringify({
             status,
-            ...(status === "REJECTED"
-              ? { rejectionReason: reason }
-              : {}),
+            ...(status === "REJECTED" ? { rejectionReason: reason } : {}),
           }),
           cache: "no-store",
         },
@@ -588,9 +542,7 @@ export default function DriverApplicationsPage() {
 
       if (!response.ok) {
         const message =
-          typeof data === "object" &&
-          data !== null &&
-          "message" in data
+          typeof data === "object" && data !== null && "message" in data
             ? String(data.message)
             : "تعذر تنفيذ القرار النهائي";
 
@@ -613,7 +565,6 @@ export default function DriverApplicationsPage() {
       setSelected(updatedApplication);
       setDecisionRejecting(false);
       setDecisionRejectionReason("");
-
       setDecisionSuccess(
         status === "APPROVED"
           ? "تم قبول طلب السائق بنجاح واعتماد ملفه."
@@ -669,9 +620,7 @@ export default function DriverApplicationsPage() {
 
   if (checking) {
     return (
-      <main className="admin-center">
-        جارٍ التحقق من صلاحيات المدير...
-      </main>
+      <main className="admin-center">جارٍ التحقق من صلاحيات المدير...</main>
     );
   }
 
@@ -723,9 +672,7 @@ export default function DriverApplicationsPage() {
         <nav className="sidebar-navigation">
           {navigation.map((section) => (
             <div className="navigation-section" key={section.title}>
-              <div className="navigation-heading">
-                {section.title}
-              </div>
+              <div className="navigation-heading">{section.title}</div>
 
               {section.items.map((item) => {
                 const active = item.href === "/drivers/applications";
@@ -735,9 +682,7 @@ export default function DriverApplicationsPage() {
                     key={item.href}
                     href={item.href}
                     className={
-                      active
-                        ? "navigation-link active"
-                        : "navigation-link"
+                      active ? "navigation-link active" : "navigation-link"
                     }
                     aria-current={active ? "page" : undefined}
                     tabIndex={menuOpen ? 0 : -1}
@@ -781,21 +726,13 @@ export default function DriverApplicationsPage() {
               <span>مشوار</span>
             </div>
 
-            <div className="topbar-section-name">
-              إدارة السائقين
-            </div>
+            <div className="topbar-section-name">إدارة السائقين</div>
           </div>
 
           <div className="topbar-user">
-            <span className="system-status connected">
-              النظام يعمل
-            </span>
-
+            <span className="system-status connected">النظام يعمل</span>
             <span className="admin-avatar">م</span>
-
-            <span className="admin-name">
-              {user.fullName || user.phone}
-            </span>
+            <span className="admin-name">{user.fullName || user.phone}</span>
 
             <button
               type="button"
@@ -810,12 +747,8 @@ export default function DriverApplicationsPage() {
 
         <div className="page-heading">
           <div>
-            <div className="page-eyebrow">
-              MISHWAR ADMINISTRATION
-            </div>
-
+            <div className="page-eyebrow">MISHWAR ADMINISTRATION</div>
             <h1>طلبات انضمام السائقين</h1>
-
             <p>
               مراجعة بيانات السائقين والمركبات والمستندات قبل اعتماد الحساب.
             </p>
@@ -867,25 +800,19 @@ export default function DriverApplicationsPage() {
 
             <article className="stat-card">
               <div className="stat-label">قيد المراجعة</div>
-              <div className="stat-value warning-value">
-                {counts.pending}
-              </div>
+              <div className="stat-value warning-value">{counts.pending}</div>
               <div className="stat-description">تحتاج إلى مراجعة</div>
             </article>
 
             <article className="stat-card">
               <div className="stat-label">الطلبات المقبولة</div>
-              <div className="stat-value success-value">
-                {counts.approved}
-              </div>
+              <div className="stat-value success-value">{counts.approved}</div>
               <div className="stat-description">سائقون تم اعتمادهم</div>
             </article>
 
             <article className="stat-card">
               <div className="stat-label">الطلبات المرفوضة</div>
-              <div className="stat-value danger-value">
-                {counts.rejected}
-              </div>
+              <div className="stat-value danger-value">{counts.rejected}</div>
               <div className="stat-description">طلبات لم يتم قبولها</div>
             </article>
           </div>
@@ -934,9 +861,7 @@ export default function DriverApplicationsPage() {
           </div>
 
           {loading && (
-            <div className="admin-loading">
-              جارٍ تحميل طلبات السائقين...
-            </div>
+            <div className="admin-loading">جارٍ تحميل طلبات السائقين...</div>
           )}
 
           {!loading && !error && filteredApplications.length === 0 && (
@@ -968,7 +893,9 @@ export default function DriverApplicationsPage() {
                       <td>
                         <div className="driver-cell">
                           <span className="driver-avatar">
-                            {(application.driver?.user?.fullName || "س").charAt(0)}
+                            {(application.driver?.user?.fullName || "س").charAt(
+                              0,
+                            )}
                           </span>
 
                           <strong>
@@ -1016,16 +943,11 @@ export default function DriverApplicationsPage() {
           )}
         </section>
 
-        <footer className="admin-footer">
-          MISHWAR ADMINISTRATION
-        </footer>
+        <footer className="admin-footer">MISHWAR ADMINISTRATION</footer>
       </main>
 
       {selected && (
-        <div
-          className="modal-backdrop"
-          onClick={closeApplication}
-        >
+        <div className="modal-backdrop" onClick={closeApplication}>
           <section
             className="application-modal"
             role="dialog"
@@ -1035,15 +957,9 @@ export default function DriverApplicationsPage() {
           >
             <div className="modal-header">
               <div>
-                <span className="modal-eyebrow">
-                  DRIVER APPLICATION
-                </span>
-
+                <span className="modal-eyebrow">DRIVER APPLICATION</span>
                 <h2>تفاصيل طلب السائق</h2>
-
-                <p>
-                  مراجعة بيانات السائق والمركبة والمستندات المرفقة.
-                </p>
+                <p>مراجعة بيانات السائق والمركبة والمستندات المرفقة.</p>
               </div>
 
               <button
@@ -1133,9 +1049,7 @@ export default function DriverApplicationsPage() {
               <div className="documents-heading">
                 <div>
                   <h3>المستندات المرفقة</h3>
-                  <p>
-                    تتم مراجعة كل صورة ومستند بشكل مستقل.
-                  </p>
+                  <p>تتم مراجعة كل صورة ومستند بشكل مستقل.</p>
                 </div>
 
                 <span className="documents-total">
@@ -1172,9 +1086,7 @@ export default function DriverApplicationsPage() {
               </div>
 
               {selected.documents.length === 0 ? (
-                <p className="empty-inline">
-                  لا توجد مستندات مسجلة.
-                </p>
+                <p className="empty-inline">لا توجد مستندات مسجلة.</p>
               ) : (
                 <div className="documents-list">
                   {selected.documents.map((document, index) => {
@@ -1184,11 +1096,9 @@ export default function DriverApplicationsPage() {
 
                     const sameTypeIndex = selected.documents
                       .slice(0, index + 1)
-                      .filter((item) => item.type === document.type)
-                      .length;
+                      .filter((item) => item.type === document.type).length;
 
                     const requiredCount = requirement?.count ?? 1;
-
                     const documentTitle =
                       documentLabels[document.type] ?? document.type;
 
@@ -1372,14 +1282,14 @@ export default function DriverApplicationsPage() {
 
                   {canMakeFinalDecision && !canApprove && (
                     <div className="message-warning">
-                      تمت مراجعة المستندات، لكن لا يمكن قبول الطلب لأن
-                      بعض المستندات مرفوضة أو غير معتمدة.
+                      تمت مراجعة المستندات، لكن لا يمكن قبول الطلب لأن بعض
+                      المستندات مرفوضة أو غير معتمدة.
 
                       <div className="pending-requirements">
                         {unapprovedRequiredDocuments.map((group) => (
                           <div key={group.type}>
-                            {group.label}: {group.approvedCount}/{group.count}
-                            {" "}معتمد
+                            {group.label}: {group.approvedCount}/{group.count}{" "}
+                            معتمد
                           </div>
                         ))}
                       </div>
@@ -1433,8 +1343,7 @@ export default function DriverApplicationsPage() {
                             type="button"
                             className="confirm-rejection-button"
                             disabled={
-                              decisionBusy ||
-                              !decisionRejectionReason.trim()
+                              decisionBusy || !decisionRejectionReason.trim()
                             }
                             onClick={() =>
                               void submitFinalDecision("REJECTED")
@@ -1455,13 +1364,9 @@ export default function DriverApplicationsPage() {
                         type="button"
                         className="approve-application-button"
                         disabled={!canApprove}
-                        onClick={() =>
-                          void submitFinalDecision("APPROVED")
-                        }
+                        onClick={() => void submitFinalDecision("APPROVED")}
                       >
-                        {decisionBusy
-                          ? "جارٍ التنفيذ..."
-                          : "قبول طلب السائق"}
+                        {decisionBusy ? "جارٍ التنفيذ..." : "قبول طلب السائق"}
                       </button>
 
                       <button
@@ -1517,9 +1422,9 @@ export default function DriverApplicationsPage() {
 
             <div className="modal-footer">
               <p>
-                مراجعة المستندات تتم بشكل مستقل. اعتماد المستند لا يعني
-                اعتماد طلب انضمام السائق بالكامل. قبول الطلب النهائي ينشئ
-                المركبة ويعتمد ملف السائق في النظام.
+                مراجعة المستندات تتم بشكل مستقل. اعتماد المستند لا يعني اعتماد
+                طلب انضمام السائق بالكامل. قبول الطلب النهائي ينشئ المركبة
+                ويعتمد ملف السائق في النظام.
               </p>
 
               <button
@@ -1599,66 +1504,76 @@ export default function DriverApplicationsPage() {
           width: 36px;
           height: 36px;
           place-items: center;
-          border: 1px solid #ffffff30;
+          border: 1px solid rgba(255, 255, 255, 0.16);
           border-radius: 10px;
-          background: #ffffff10;
+          background: rgba(255, 255, 255, 0.08);
           color: #fff;
-          font-size: 25px;
+          font-size: 23px;
+          cursor: pointer;
         }
 
         .sidebar-navigation {
-          margin-top: 12px;
+          display: flex;
+          flex: 1;
+          flex-direction: column;
+          gap: 25px;
+          margin-top: 34px;
         }
 
         .navigation-section {
-          margin-bottom: 12px;
+          display: flex;
+          flex-direction: column;
+          gap: 7px;
         }
 
         .navigation-heading {
-          padding: 12px 12px 5px;
-          color: #8fb3b8;
-          font-size: 12px;
+          padding: 0 12px 8px;
+          color: #91b0bd;
+          font-size: 11px;
+          font-weight: 700;
         }
 
         .navigation-link {
-          display: block;
-          margin-bottom: 3px;
-          padding: 8px 12px;
-          border-radius: 9px;
-          color: #fff;
-          font-size: 14px;
-          line-height: 1.7;
-          transition: background 0.18s ease;
+          display: flex;
+          min-height: 43px;
+          align-items: center;
+          padding: 0 13px;
+          border-radius: 10px;
+          color: #d8e5e9;
+          font-size: 13px;
+          transition: background 0.2s ease, color 0.2s ease;
         }
 
-        .navigation-link:hover {
-          background: #ffffff14;
+        .navigation-link:hover,
+        .navigation-link.active {
+          background: rgba(14, 163, 148, 0.2);
+          color: #fff;
         }
 
         .navigation-link.active {
-          background: #087f75;
+          border-right: 3px solid #25c4b2;
           font-weight: 700;
-          box-shadow: inset -3px 0 0 #6ee7d8;
         }
 
         .sidebar-footer {
           display: flex;
           align-items: center;
-          gap: 10px;
-          margin-top: auto;
+          gap: 11px;
+          margin-top: 25px;
           padding: 16px 8px 4px;
-          border-top: 1px solid #ffffff20;
+          border-top: 1px solid rgba(255, 255, 255, 0.12);
         }
 
-        .sidebar-user-mark {
+        .sidebar-user-mark,
+        .admin-avatar {
           display: grid;
           width: 36px;
           height: 36px;
-          flex: 0 0 36px;
+          flex: 0 0 auto;
           place-items: center;
           border-radius: 50%;
-          background: #0ea394;
-          color: #fff;
+          background: #d9f4ef;
+          color: #087e73;
           font-weight: 700;
         }
 
@@ -1673,7 +1588,7 @@ export default function DriverApplicationsPage() {
 
         .sidebar-footer small {
           margin-top: 4px;
-          color: #9bb6bd;
+          color: #9bb4bf;
           font-size: 10px;
         }
 
@@ -1683,9 +1598,9 @@ export default function DriverApplicationsPage() {
           inset: 0;
           visibility: hidden;
           border: 0;
-          background: #071b27a8;
+          background: rgba(8, 25, 36, 0.48);
           opacity: 0;
-          transition: opacity 0.2s ease, visibility 0.2s ease;
+          transition: opacity 0.25s ease, visibility 0.25s ease;
         }
 
         .admin-backdrop.visible {
@@ -1694,121 +1609,105 @@ export default function DriverApplicationsPage() {
         }
 
         .admin-main {
-          display: flex;
-          flex: 1;
+          width: 100%;
           min-width: 0;
-          flex-direction: column;
-          gap: 20px;
-          padding: 28px;
+          padding: 0 28px 25px;
         }
 
         .admin-topbar {
           display: flex;
+          min-height: 76px;
           align-items: center;
           justify-content: space-between;
           gap: 16px;
-          flex-wrap: wrap;
-          padding-bottom: 15px;
-          border-bottom: 1px solid #e1eaea;
+          border-bottom: 1px solid #e3ebeb;
         }
 
-        .topbar-leading {
+        .topbar-leading,
+        .topbar-user {
           display: flex;
-          flex: 1 1 350px;
           align-items: center;
           gap: 14px;
-          min-width: 0;
         }
 
         .menu-toggle {
           display: flex;
-          width: 44px;
-          height: 44px;
-          flex: 0 0 44px;
+          width: 40px;
+          height: 40px;
           flex-direction: column;
           align-items: center;
           justify-content: center;
           gap: 5px;
-          border: 1px solid #dce8e6;
-          border-radius: 13px;
+          border: 1px solid #dce8e7;
+          border-radius: 10px;
           background: #fff;
+          cursor: pointer;
         }
 
         .menu-toggle span {
-          width: 19px;
+          width: 17px;
           height: 2px;
-          border-radius: 4px;
-          background: #173448;
+          border-radius: 2px;
+          background: #24475a;
         }
 
         .topbar-brand {
           display: flex;
           align-items: center;
           gap: 8px;
-          color: #173448;
+          color: #173b4d;
           font-size: 17px;
-          font-weight: 700;
+          font-weight: 800;
         }
 
         .topbar-brand .brand-mark {
-          width: 34px;
-          height: 34px;
-          font-size: 18px;
+          width: 31px;
+          height: 31px;
+          border-radius: 9px;
+          font-size: 16px;
         }
 
         .topbar-section-name {
-          color: #5b6b76;
+          padding-right: 14px;
+          border-right: 1px solid #dce7e7;
+          color: #617987;
           font-size: 13px;
         }
 
-        .topbar-user {
-          display: flex;
-          align-items: center;
-          gap: 11px;
-          font-size: 14px;
-        }
-
         .system-status {
-          padding: 5px 12px;
-          border-radius: 99px;
-          background: #fce9e7;
-          color: #9b1c12;
-          font-size: 12px;
-          white-space: nowrap;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          color: #138477;
+          font-size: 11px;
         }
 
-        .system-status.connected {
-          background: #dff1ef;
-          color: #075e57;
-        }
-
-        .admin-avatar {
-          display: grid;
-          width: 36px;
-          height: 36px;
-          flex-shrink: 0;
-          place-items: center;
+        .system-status::before {
+          width: 7px;
+          height: 7px;
           border-radius: 50%;
-          background: #173448;
-          color: #fff;
-          font-weight: 700;
+          background: #20b69f;
+          content: "";
         }
 
         .admin-name {
           max-width: 150px;
           overflow: hidden;
+          color: #365365;
+          font-size: 12px;
           text-overflow: ellipsis;
           white-space: nowrap;
         }
 
         .logout-button {
           min-height: 36px;
-          padding: 7px 11px;
-          border: 1px solid #dbe5e4;
-          border-radius: 10px;
+          padding: 0 12px;
+          border: 1px solid #dce7e7;
+          border-radius: 9px;
           background: #fff;
-          color: #173448;
-          font-size: 12px;
+          color: #456273;
+          font-size: 11px;
+          cursor: pointer;
         }
 
         .logout-button:disabled {
@@ -1818,45 +1717,43 @@ export default function DriverApplicationsPage() {
 
         .page-heading {
           display: flex;
-          align-items: center;
+          align-items: flex-end;
           justify-content: space-between;
-          gap: 12px;
-          flex-wrap: wrap;
+          gap: 20px;
+          padding: 34px 0 25px;
         }
 
-        .page-eyebrow {
-          margin-bottom: 7px;
-          color: #0b9488;
+        .page-eyebrow,
+        .modal-eyebrow {
+          color: #0c9b8d;
           font-size: 10px;
           font-weight: 800;
-          letter-spacing: 1.5px;
-          direction: ltr;
-          text-align: right;
+          letter-spacing: 1px;
         }
 
         .page-heading h1 {
-          margin: 0;
-          color: #173448;
-          font-size: 26px;
-          font-weight: 700;
+          margin: 8px 0;
+          color: #17394c;
+          font-size: 25px;
+          font-weight: 800;
         }
 
         .page-heading p {
-          margin: 6px 0 0;
-          color: #71808b;
+          margin: 0;
+          color: #718692;
           font-size: 13px;
-          line-height: 1.8;
         }
 
         .refresh-button {
-          min-height: 38px;
-          padding: 7px 14px;
-          border: 1px solid #dbe5e4;
+          min-height: 40px;
+          padding: 0 17px;
+          border: 0;
           border-radius: 10px;
-          background: #fff;
-          color: #087f75;
-          font-size: 13px;
+          background: #0d9f91;
+          color: #fff;
+          font-size: 12px;
           font-weight: 700;
+          cursor: pointer;
         }
 
         .refresh-button:disabled {
@@ -1864,29 +1761,51 @@ export default function DriverApplicationsPage() {
           opacity: 0.65;
         }
 
-        .statistics-section {
+        .admin-error {
           display: flex;
-          flex-direction: column;
-          gap: 13px;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          margin-bottom: 18px;
+          padding: 13px 15px;
+          border: 1px solid #f1caca;
+          border-radius: 10px;
+          background: #fff3f3;
+          color: #a33b3b;
+          font-size: 12px;
+        }
+
+        .admin-error button {
+          border: 0;
+          background: transparent;
+          color: #963333;
+          font-weight: 700;
+          cursor: pointer;
+        }
+
+        .statistics-section {
+          margin-bottom: 24px;
         }
 
         .section-heading {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 10px;
-          flex-wrap: wrap;
+          gap: 12px;
+          margin-bottom: 13px;
         }
 
-        .section-heading h2 {
+        .section-heading h2,
+        .panel-heading h2 {
           margin: 0;
-          color: #0f2a3b;
-          font-size: 18px;
+          color: #23465a;
+          font-size: 16px;
+          font-weight: 800;
         }
 
         .section-heading span {
-          color: #84939a;
-          font-size: 12px;
+          color: #82949e;
+          font-size: 11px;
         }
 
         .statistics-grid {
@@ -1896,337 +1815,219 @@ export default function DriverApplicationsPage() {
         }
 
         .stat-card {
-          min-width: 0;
+          min-height: 112px;
           padding: 17px;
-          border: 1px solid #e6eded;
-          border-radius: 16px;
+          border: 1px solid #e6eeee;
+          border-radius: 13px;
           background: #fff;
-          box-shadow: 0 1px 2px #1734480a, 0 8px 24px #1734480f;
+          box-shadow: 0 4px 14px rgba(24, 61, 75, 0.035);
         }
 
         .stat-label {
-          color: #5b6b76;
-          font-size: 13px;
+          color: #758a95;
+          font-size: 11px;
         }
 
         .stat-value {
-          margin-top: 6px;
-          color: #087f75;
-          font-size: 30px;
-          font-weight: 700;
-          line-height: 1.5;
+          margin-top: 7px;
+          color: #23465a;
+          font-size: 27px;
+          font-weight: 800;
         }
 
         .warning-value {
-          color: #a66a08;
+          color: #c58b32;
         }
 
         .success-value {
-          color: #087f75;
+          color: #15947f;
         }
 
         .danger-value {
-          color: #b42318;
+          color: #c65a5a;
         }
 
         .stat-description {
           margin-top: 3px;
-          color: #84939a;
-          font-size: 11px;
-          line-height: 1.7;
+          color: #9aabb3;
+          font-size: 10px;
         }
 
         .admin-panel {
-          min-width: 0;
-          padding: 19px;
-          border: 1px solid #e6eded;
-          border-radius: 16px;
+          overflow: hidden;
+          border: 1px solid #e4ecec;
+          border-radius: 14px;
           background: #fff;
-          box-shadow: 0 1px 2px #1734480a, 0 8px 24px #1734480f;
+          box-shadow: 0 5px 20px rgba(24, 61, 75, 0.035);
         }
 
         .panel-heading {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 12px;
-          margin-bottom: 17px;
-        }
-
-        .panel-heading h2 {
-          margin: 0;
-          color: #0f2a3b;
-          font-size: 18px;
+          gap: 15px;
+          padding: 19px 20px;
+          border-bottom: 1px solid #edf1f1;
         }
 
         .panel-heading p {
-          margin: 5px 0 0;
-          color: #84939a;
-          font-size: 12px;
-          line-height: 1.7;
+          margin: 6px 0 0;
+          color: #84959e;
+          font-size: 11px;
         }
 
         .record-count {
-          padding: 5px 11px;
-          border-radius: 99px;
-          background: #dff1ef;
-          color: #075e57;
-          font-size: 12px;
-          white-space: nowrap;
+          flex: 0 0 auto;
+          padding: 6px 10px;
+          border-radius: 20px;
+          background: #eaf7f5;
+          color: #128d80;
+          font-size: 11px;
+          font-weight: 700;
         }
 
         .filters-row {
-          display: flex;
-          align-items: flex-end;
-          flex-wrap: wrap;
-          gap: 11px;
-          margin-bottom: 18px;
-          padding: 14px;
-          border: 1px solid #e8eeee;
-          border-radius: 12px;
-          background: #f8fbfb;
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) 220px;
+          gap: 13px;
+          padding: 17px 20px;
+          border-bottom: 1px solid #edf1f1;
         }
 
         .search-field,
         .filter-field {
           display: flex;
-          flex: 1 1 180px;
-          min-width: 0;
           flex-direction: column;
-          gap: 6px;
-        }
-
-        .search-field {
-          flex: 2 1 300px;
+          gap: 7px;
         }
 
         .search-field label,
         .filter-field label {
-          color: #52616a;
-          font-size: 12px;
+          color: #607985;
+          font-size: 11px;
           font-weight: 700;
         }
 
         .search-field input,
         .filter-field select {
           width: 100%;
-          min-width: 0;
-          height: 40px;
-          padding: 7px 10px;
-          border: 1px solid #dbe5e4;
+          min-height: 40px;
+          padding: 0 12px;
+          border: 1px solid #dce7e7;
           border-radius: 9px;
           outline: none;
           background: #fff;
-          color: #173448;
+          color: #24475a;
+          font: inherit;
           font-size: 12px;
         }
 
         .search-field input:focus,
         .filter-field select:focus {
           border-color: #0ea394;
-          box-shadow: 0 0 0 3px #0ea3941a;
+          box-shadow: 0 0 0 3px rgba(14, 163, 148, 0.1);
+        }
+
+        .admin-loading,
+        .empty-state {
+          padding: 45px 20px;
+          color: #80939d;
+          text-align: center;
+          font-size: 12px;
+        }
+
+        .empty-state-mark {
+          margin-bottom: 9px;
+          color: #b6c5c9;
+          font-size: 30px;
+        }
+
+        .empty-state strong {
+          display: block;
+          color: #38596a;
+          font-size: 13px;
+        }
+
+        .empty-state p {
+          margin: 7px 0 0;
         }
 
         .table-wrapper {
           width: 100%;
           overflow-x: auto;
-          border-radius: 10px;
         }
 
         .applications-table {
           width: 100%;
-          min-width: 850px;
           border-collapse: collapse;
           text-align: right;
-          font-size: 13px;
-        }
-
-        .applications-table th {
-          padding: 12px 9px;
-          background: #f3f7f7;
-          color: #5b6b76;
-          font-size: 12px;
-          font-weight: 700;
           white-space: nowrap;
         }
 
-        .applications-table td {
-          padding: 13px 9px;
-          border-top: 1px solid #e8eeee;
-          color: #34495a;
-          vertical-align: middle;
+        .applications-table th {
+          padding: 13px 15px;
+          background: #f8fbfb;
+          color: #728792;
+          font-size: 10px;
+          font-weight: 700;
         }
 
-        .applications-table tbody tr:hover td {
-          background: #f8fbfb;
+        .applications-table td {
+          padding: 14px 15px;
+          border-top: 1px solid #edf2f2;
+          color: #3d5b6a;
+          font-size: 11px;
         }
 
         .driver-cell {
           display: flex;
           align-items: center;
           gap: 9px;
-          min-width: 130px;
-        }
-
-        .driver-cell strong {
-          color: #173448;
-          font-size: 12px;
         }
 
         .driver-avatar {
           display: grid;
-          width: 34px;
-          height: 34px;
-          flex: 0 0 34px;
+          width: 30px;
+          height: 30px;
+          flex: 0 0 auto;
           place-items: center;
           border-radius: 50%;
-          background: #dff1ef;
-          color: #087f75;
-          font-weight: 700;
+          background: #e6f5f2;
+          color: #118c7e;
+          font-weight: 800;
         }
 
-        .phone-cell {
-          text-align: right;
-          white-space: nowrap;
+        .driver-cell strong {
+          color: #294b5d;
+          font-size: 11px;
         }
 
+        .phone-cell,
         .plate-cell {
-          direction: ltr;
-          text-align: right;
-          white-space: nowrap;
+          font-weight: 600;
         }
 
         .date-cell {
-          color: #71808b !important;
-          font-size: 11px;
-          white-space: nowrap;
-        }
-
-        .status-badge {
-          display: inline-block;
-          padding: 5px 10px;
-          border-radius: 99px;
-          font-size: 11px;
-          font-weight: 700;
-          white-space: nowrap;
-        }
-
-        .status-pending {
-          background: #fdf0d5;
-          color: #7a4b00;
-        }
-
-        .status-approved {
-          background: #dff1ef;
-          color: #075e57;
-        }
-
-        .status-rejected {
-          background: #fde8e6;
-          color: #9b1c12;
-        }
-
-        .status-suspended {
-          background: #eeeeef;
-          color: #555;
+          color: #81939c !important;
         }
 
         .details-button {
-          min-height: 34px;
-          padding: 6px 12px;
-          border: 1px solid #b9e2dd;
-          border-radius: 9px;
-          background: #fff;
-          color: #087f75;
-          font-size: 12px;
+          min-height: 31px;
+          padding: 0 11px;
+          border: 1px solid #bfe7e1;
+          border-radius: 8px;
+          background: #f0faf8;
+          color: #0d8f82;
+          font-size: 10px;
           font-weight: 700;
-          white-space: nowrap;
-        }
-
-        .details-button:hover {
-          background: #edf8f6;
-        }
-
-        .admin-loading {
-          padding: 35px 15px;
-          color: #71808b;
-          text-align: center;
-        }
-
-        .empty-state {
-          display: flex;
-          min-height: 180px;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          padding: 25px;
-          border-radius: 12px;
-          background: #f8fbfb;
-          text-align: center;
-        }
-
-        .empty-state-mark {
-          display: grid;
-          width: 42px;
-          height: 42px;
-          place-items: center;
-          margin-bottom: 10px;
-          border-radius: 50%;
-          background: #e5f2f0;
-          color: #087f75;
-          font-size: 23px;
-        }
-
-        .empty-state strong {
-          color: #173448;
-          font-size: 14px;
-        }
-
-        .empty-state p {
-          margin: 7px 0 0;
-          color: #84939a;
-          font-size: 12px;
-        }
-
-        .admin-error {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-          padding: 12px 15px;
-          border: 1px solid #f2c9c5;
-          border-radius: 12px;
-          background: #fff4f2;
-          color: #9b1c12;
-          font-size: 13px;
-        }
-
-        .admin-error button {
-          border: 0;
-          background: transparent;
-          color: #9b1c12;
-          font-weight: 700;
-          white-space: nowrap;
+          cursor: pointer;
         }
 
         .admin-footer {
-          margin-top: auto;
-          padding-top: 10px;
-          color: #9aa6ad;
-          font-size: 10px;
+          padding: 20px 0 4px;
+          color: #a1b0b7;
+          font-size: 9px;
           letter-spacing: 1px;
-          text-align: center;
-          direction: ltr;
-        }
-
-        .admin-center {
-          display: flex;
-          min-height: 100vh;
-          align-items: center;
-          justify-content: center;
-          padding: 20px;
-          background: #f3f7f7;
-          color: #173448;
           text-align: center;
         }
 
@@ -2235,22 +2036,21 @@ export default function DriverApplicationsPage() {
           z-index: 100;
           inset: 0;
           display: flex;
-          align-items: flex-start;
+          align-items: center;
           justify-content: center;
           overflow-y: auto;
-          padding: 24px 14px;
-          background: #071b27b8;
+          padding: 24px;
+          background: rgba(9, 29, 41, 0.62);
         }
 
         .application-modal {
-          width: min(100%, 850px);
-          max-height: none;
-          margin: auto;
-          padding: 22px;
-          border: 1px solid #e5eded;
-          border-radius: 18px;
+          width: min(900px, 100%);
+          max-height: calc(100vh - 48px);
+          overflow-y: auto;
+          padding: 23px;
+          border-radius: 16px;
           background: #fff;
-          box-shadow: 0 24px 70px #071b2740;
+          box-shadow: 0 18px 65px rgba(0, 0, 0, 0.2);
         }
 
         .modal-header {
@@ -2258,69 +2058,55 @@ export default function DriverApplicationsPage() {
           align-items: flex-start;
           justify-content: space-between;
           gap: 15px;
-          padding-bottom: 17px;
-          border-bottom: 1px solid #e8eeee;
-        }
-
-        .modal-eyebrow {
-          color: #0b9488;
-          font-size: 10px;
-          font-weight: 800;
-          letter-spacing: 1.4px;
-          direction: ltr;
         }
 
         .modal-header h2 {
-          margin: 6px 0 0;
-          color: #173448;
-          font-size: 21px;
+          margin: 7px 0;
+          color: #1d4255;
+          font-size: 20px;
         }
 
         .modal-header p {
-          margin: 6px 0 0;
-          color: #84939a;
-          font-size: 12px;
-          line-height: 1.7;
+          margin: 0;
+          color: #84959e;
+          font-size: 11px;
         }
 
         .modal-close {
           display: grid;
-          width: 38px;
-          height: 38px;
-          flex: 0 0 38px;
+          width: 35px;
+          height: 35px;
+          flex: 0 0 auto;
           place-items: center;
-          border: 1px solid #dce8e6;
-          border-radius: 11px;
+          border: 1px solid #e3ebeb;
+          border-radius: 9px;
           background: #fff;
-          color: #173448;
-          font-size: 25px;
-        }
-
-        .modal-close:disabled {
-          cursor: not-allowed;
-          opacity: 0.5;
+          color: #607985;
+          font-size: 22px;
+          cursor: pointer;
         }
 
         .modal-status-row {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 10px;
-          flex-wrap: wrap;
-          padding: 16px 0 4px;
+          gap: 12px;
+          margin: 20px 0;
+          padding: 12px 14px;
+          border-radius: 10px;
+          background: #f7faf9;
         }
 
         .application-date {
-          color: #84939a;
-          font-size: 11px;
+          color: #81939c;
+          font-size: 10px;
         }
 
         .details-section {
-          margin-top: 19px;
+          margin-top: 17px;
           padding: 17px;
-          border: 1px solid #e6eded;
-          border-radius: 14px;
-          background: #fff;
+          border: 1px solid #e8eeee;
+          border-radius: 12px;
         }
 
         .details-section-heading {
@@ -2330,14 +2116,14 @@ export default function DriverApplicationsPage() {
         .details-section-heading h3,
         .documents-heading h3 {
           margin: 0;
-          color: #173448;
-          font-size: 15px;
+          color: #2a4b5d;
+          font-size: 14px;
         }
 
         .details-grid {
           display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 10px;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 15px;
         }
 
         .detail-item {
@@ -2345,65 +2131,57 @@ export default function DriverApplicationsPage() {
           min-width: 0;
           flex-direction: column;
           gap: 6px;
-          padding: 11px;
-          border: 1px solid #edf1f1;
-          border-radius: 10px;
-          background: #f8fbfb;
         }
 
         .detail-item span {
-          color: #84939a;
-          font-size: 11px;
+          color: #84969f;
+          font-size: 10px;
         }
 
         .detail-item strong {
           overflow-wrap: anywhere;
-          color: #173448;
-          font-size: 13px;
+          color: #355667;
+          font-size: 12px;
         }
 
         .empty-inline {
           margin: 0;
-          color: #84939a;
-          font-size: 13px;
+          color: #8b9ca4;
+          font-size: 11px;
         }
 
         .documents-heading {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 10px;
-          flex-wrap: wrap;
+          gap: 12px;
         }
 
         .documents-heading p {
           margin: 5px 0 0;
-          color: #84939a;
-          font-size: 11px;
+          color: #8799a1;
+          font-size: 10px;
         }
 
         .documents-total {
-          padding: 6px 10px;
-          border-radius: 99px;
-          background: #dff1ef;
-          color: #075e57;
+          flex: 0 0 auto;
+          color: #118d80;
           font-size: 11px;
-          font-weight: 700;
-          white-space: nowrap;
+          font-weight: 800;
         }
 
         .document-progress {
           height: 7px;
-          margin-top: 14px;
           overflow: hidden;
-          border-radius: 99px;
-          background: #e9f0ef;
+          margin: 14px 0;
+          border-radius: 10px;
+          background: #eaf0ef;
         }
 
         .document-progress-fill {
           height: 100%;
           border-radius: inherit;
-          background: #0ea394;
+          background: #16a493;
           transition: width 0.2s ease;
         }
 
@@ -2411,162 +2189,125 @@ export default function DriverApplicationsPage() {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 8px;
-          margin-top: 13px;
-          padding: 12px;
-          border: 1px solid #e8eeee;
-          border-radius: 11px;
-          background: #f8fbfb;
+          margin-bottom: 15px;
         }
 
         .requirement-row {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 8px;
-          padding: 7px;
-          font-size: 11px;
-        }
-
-        .requirement-row span {
-          color: #52616a;
+          gap: 10px;
+          padding: 10px;
+          border: 1px solid #edf1f1;
+          border-radius: 8px;
+          color: #617985;
+          font-size: 10px;
         }
 
         .requirement-row strong {
-          white-space: nowrap;
+          flex: 0 0 auto;
+          font-size: 10px;
         }
 
         .requirement-approved {
-          color: #087f75;
+          color: #118e7d;
         }
 
         .requirement-pending {
-          color: #a66a08;
+          color: #b17b2e;
         }
 
         .documents-list {
           display: grid;
-          gap: 13px;
-          margin-top: 16px;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px;
         }
 
         .document-card {
-          display: grid;
-          gap: 12px;
           min-width: 0;
-          padding: 14px;
-          border: 1px solid #e6eded;
-          border-radius: 12px;
-          background: #fff;
+          padding: 13px;
+          border: 1px solid #e5eded;
+          border-radius: 11px;
+          background: #fbfdfd;
         }
 
         .document-card-heading {
           display: flex;
-          align-items: center;
+          align-items: flex-start;
           justify-content: space-between;
           gap: 10px;
-          flex-wrap: wrap;
-        }
-
-        .document-card-heading strong,
-        .document-card-heading small {
-          display: block;
+          margin-bottom: 10px;
         }
 
         .document-card-heading strong {
-          color: #173448;
-          font-size: 13px;
+          display: block;
+          color: #345667;
+          font-size: 11px;
         }
 
         .document-card-heading small {
+          display: block;
           margin-top: 4px;
-          color: #84939a;
-          font-size: 10px;
-        }
-
-        .document-note {
-          padding: 10px;
-          border-radius: 8px;
-          background: #f5f8fa;
-          color: #667783;
-          font-size: 11px;
-          line-height: 1.8;
-        }
-
-        .rejected-note {
-          background: #fff4f2;
-          color: #9b1c12;
+          color: #8b9ca4;
+          font-size: 9px;
         }
 
         .document-actions {
           display: flex;
           flex-wrap: wrap;
-          gap: 8px;
+          gap: 7px;
+          margin-top: 10px;
         }
 
         .approve-document-button,
         .reject-document-button,
-        .cancel-button,
         .confirm-rejection-button,
-        .approve-application-button,
-        .reject-application-button,
-        .modal-footer-close {
-          min-height: 38px;
-          padding: 8px 13px;
-          border-radius: 9px;
-          font-size: 12px;
+        .cancel-button {
+          min-height: 32px;
+          padding: 0 11px;
+          border: 0;
+          border-radius: 7px;
+          font-size: 10px;
           font-weight: 700;
+          cursor: pointer;
         }
 
-        .approve-document-button,
-        .approve-application-button {
-          border: 1px solid #087f75;
-          background: #087f75;
-          color: #fff;
+        .approve-document-button {
+          background: #e8f7f3;
+          color: #118a78;
         }
 
-        .reject-document-button,
-        .reject-application-button {
-          border: 1px solid #efc4c1;
-          background: #fff;
-          color: #b42318;
-        }
-
-        .approve-document-button:disabled,
-        .reject-document-button:disabled,
-        .confirm-rejection-button:disabled,
-        .approve-application-button:disabled,
-        .reject-application-button:disabled {
-          cursor: not-allowed;
-          opacity: 0.45;
+        .reject-document-button {
+          background: #fff0ef;
+          color: #b34f4b;
         }
 
         .rejection-form {
-          display: grid;
-          gap: 10px;
-          padding: 13px;
-          border: 1px solid #f2d3d0;
-          border-radius: 10px;
-          background: #fff7f6;
+          margin-top: 12px;
+          padding: 12px;
+          border: 1px solid #f0dddd;
+          border-radius: 9px;
+          background: #fffafa;
         }
 
         .rejection-form label {
-          color: #8f2822;
-          font-size: 12px;
+          display: block;
+          margin-bottom: 7px;
+          color: #785c5c;
+          font-size: 10px;
           font-weight: 700;
         }
 
         .rejection-form textarea {
           width: 100%;
-          box-sizing: border-box;
           resize: vertical;
-          padding: 11px;
-          border: 1px solid #e2c5c2;
-          border-radius: 8px;
-          outline-color: #0ea394;
-          background: #fff;
-          color: #173448;
-          font-family: inherit;
-          font-size: 12px;
+          padding: 9px;
+          border: 1px solid #e8dada;
+          border-radius: 7px;
+          outline: none;
+          color: #4b5e67;
+          font: inherit;
+          font-size: 11px;
         }
 
         .rejection-form-footer {
@@ -2574,28 +2315,23 @@ export default function DriverApplicationsPage() {
           align-items: center;
           justify-content: space-between;
           gap: 10px;
-          flex-wrap: wrap;
-        }
-
-        .rejection-form-footer > span {
-          color: #84939a;
-          font-size: 10px;
+          margin-top: 9px;
+          color: #9a8585;
+          font-size: 9px;
         }
 
         .rejection-form-footer > div {
           display: flex;
-          gap: 7px;
+          gap: 6px;
         }
 
         .cancel-button {
-          border: 1px solid #dce5e5;
-          background: #fff;
-          color: #52616a;
+          background: #edf1f2;
+          color: #607681;
         }
 
         .confirm-rejection-button {
-          border: 1px solid #b42318;
-          background: #b42318;
+          background: #bd5550;
           color: #fff;
         }
 
@@ -2603,33 +2339,31 @@ export default function DriverApplicationsPage() {
         .message-success,
         .message-warning {
           margin-top: 12px;
-          padding: 12px;
-          border-radius: 9px;
-          font-size: 12px;
+          padding: 11px 13px;
+          border-radius: 8px;
+          font-size: 11px;
           line-height: 1.8;
         }
 
         .message-error {
           background: #fff0ef;
-          color: #a52a22;
+          color: #a84440;
         }
 
         .message-success {
-          background: #e2f6ed;
-          color: #16794c;
+          background: #eaf8f3;
+          color: #13806e;
         }
 
         .message-warning {
-          background: #fff4d8;
-          color: #946200;
+          background: #fff8e9;
+          color: #966b2d;
         }
 
         .pending-requirements {
-          margin-top: 7px;
-        }
-
-        .final-decision-section {
-          background: #fbfdfd;
+          margin-top: 8px;
+          padding-right: 15px;
+          line-height: 1.9;
         }
 
         .final-decision-actions {
@@ -2639,235 +2373,280 @@ export default function DriverApplicationsPage() {
           margin-top: 14px;
         }
 
+        .approve-application-button,
+        .reject-application-button {
+          min-height: 39px;
+          padding: 0 16px;
+          border: 0;
+          border-radius: 8px;
+          font-size: 11px;
+          font-weight: 800;
+          cursor: pointer;
+        }
+
+        .approve-application-button {
+          background: #0f9c8d;
+          color: #fff;
+        }
+
+        .reject-application-button {
+          background: #fff0ef;
+          color: #b34e49;
+        }
+
+        .approve-application-button:disabled,
+        .reject-application-button:disabled,
+        .document-actions button:disabled,
+        .confirm-rejection-button:disabled {
+          cursor: not-allowed;
+          opacity: 0.45;
+        }
+
         .finalized-state {
-          padding: 14px;
-          border-radius: 10px;
-          background: #f5f8fa;
-          color: #52616a;
-          font-size: 13px;
-          line-height: 1.9;
+          color: #54707d;
+          font-size: 12px;
         }
 
         .finalized-status {
           display: flex;
           align-items: center;
           gap: 8px;
-          margin-top: 8px;
+          margin-top: 10px;
         }
 
         .rejection-reason {
-          margin-bottom: 0;
-          color: #b42318;
+          padding: 10px;
+          border-radius: 8px;
+          background: #fff4f3;
+          color: #a64b46;
+          font-size: 11px;
         }
 
         .reviewed-date {
           margin-top: 15px;
-          color: #71808b;
-          font-size: 12px;
+          color: #84969f;
+          font-size: 10px;
         }
 
         .modal-footer {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 12px;
-          flex-wrap: wrap;
+          gap: 15px;
           margin-top: 18px;
-          padding-top: 16px;
-          border-top: 1px solid #e8eeee;
+          padding-top: 15px;
+          border-top: 1px solid #e9eeee;
         }
 
         .modal-footer p {
-          flex: 1 1 350px;
+          max-width: 620px;
           margin: 0;
-          color: #71808b;
-          font-size: 11px;
-          line-height: 1.9;
+          color: #83949c;
+          font-size: 10px;
+          line-height: 1.8;
         }
 
         .modal-footer-close {
-          border: 1px solid #dce5e5;
+          min-height: 35px;
+          flex: 0 0 auto;
+          padding: 0 13px;
+          border: 1px solid #dce7e7;
+          border-radius: 8px;
           background: #fff;
-          color: #173448;
+          color: #4c6978;
+          font-size: 10px;
+          cursor: pointer;
         }
 
-        .modal-footer-close:disabled {
-          cursor: not-allowed;
-          opacity: 0.5;
+        .admin-center {
+          display: grid;
+          min-height: 100vh;
+          place-items: center;
+          padding: 20px;
+          background: #f3f7f7;
+          color: #456273;
+          font-family: "IBM Plex Sans Arabic", Arial, Tahoma, sans-serif;
+          font-size: 13px;
         }
 
         @media (min-width: 1100px) {
           .admin-sidebar {
-            position: sticky;
-            top: 0;
-            right: auto;
-            flex: 0 0 230px;
-            height: 100vh;
-            transform: none;
+            transform: translateX(0);
           }
 
-          .sidebar-close,
+          .admin-main {
+            width: calc(100% - 230px);
+            margin-right: 230px;
+          }
+
           .admin-backdrop {
+            display: none;
+          }
+
+          .sidebar-close {
+            display: none;
+          }
+
+          .menu-toggle {
             display: none;
           }
         }
 
-        @media (max-width: 1099px) {
-          .admin-sidebar {
-            position: fixed;
+        @media (max-width: 850px) {
+          .admin-main {
+            padding-right: 17px;
+            padding-left: 17px;
           }
-        }
 
-        @media (max-width: 1000px) {
           .statistics-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+
+          .topbar-section-name,
+          .system-status {
+            display: none;
+          }
+
+          .details-grid {
             grid-template-columns: repeat(2, minmax(0, 1fr));
           }
         }
 
-        @media (max-width: 700px) {
+        @media (max-width: 600px) {
           .admin-main {
-            gap: 16px;
-            padding: 14px 12px 22px;
+            padding-right: 12px;
+            padding-left: 12px;
           }
 
           .admin-topbar {
-            align-items: stretch;
-            gap: 12px;
+            min-height: 65px;
           }
 
-          .topbar-leading {
-            flex: 1 1 100%;
-            gap: 10px;
-          }
-
-          .topbar-brand {
-            font-size: 15px;
-          }
-
-          .topbar-section-name {
-            display: none;
-          }
-
+          .topbar-leading,
           .topbar-user {
-            width: 100%;
-            flex-wrap: wrap;
-            gap: 9px;
-          }
-
-          .admin-name {
-            flex: 1 1 auto;
-            max-width: none;
-          }
-
-          .page-heading h1 {
-            font-size: 23px;
-          }
-
-          .statistics-grid {
-            gap: 10px;
-          }
-
-          .stat-card {
-            padding: 13px;
-            border-radius: 14px;
-          }
-
-          .stat-label {
-            font-size: 11px;
-          }
-
-          .stat-value {
-            font-size: 25px;
-          }
-
-          .admin-panel {
-            padding: 14px;
-          }
-
-          .filters-row {
-            align-items: stretch;
-          }
-
-          .search-field,
-          .filter-field {
-            flex: 1 1 100%;
-          }
-
-          .admin-error {
-            align-items: flex-start;
-            flex-direction: column;
-          }
-
-          .application-modal {
-            padding: 15px;
-            border-radius: 14px;
-          }
-
-          .details-section {
-            padding: 13px;
-          }
-        }
-
-        @media (max-width: 480px) {
-          .details-grid,
-          .document-requirements {
-            grid-template-columns: 1fr;
-          }
-
-          .modal-backdrop {
-            padding: 8px;
-          }
-
-          .modal-header h2 {
-            font-size: 18px;
-          }
-
-          .document-actions > button {
-            flex: 1 1 100%;
-          }
-
-          .final-decision-actions > button {
-            flex: 1 1 100%;
-          }
-
-          .rejection-form-footer {
-            align-items: flex-start;
-            flex-direction: column;
-          }
-
-          .rejection-form-footer > div {
-            width: 100%;
-          }
-
-          .rejection-form-footer > div button {
-            flex: 1;
-          }
-        }
-
-        @media (max-width: 380px) {
-          .topbar-brand {
-            display: none;
-          }
-
-          .statistics-grid {
             gap: 8px;
           }
 
+          .topbar-brand {
+            font-size: 14px;
+          }
+
+          .topbar-brand .brand-mark {
+            width: 28px;
+            height: 28px;
+          }
+
+          .admin-avatar {
+            width: 30px;
+            height: 30px;
+          }
+
+          .admin-name {
+            display: none;
+          }
+
+          .logout-button {
+            min-height: 33px;
+            padding: 0 8px;
+            font-size: 10px;
+          }
+
+          .page-heading {
+            align-items: flex-start;
+            flex-direction: column;
+            padding: 25px 0 19px;
+          }
+
+          .page-heading h1 {
+            font-size: 21px;
+          }
+
+          .page-heading p {
+            max-width: 320px;
+            line-height: 1.8;
+          }
+
+          .refresh-button {
+            width: 100%;
+          }
+
+          .section-heading {
+            align-items: flex-start;
+            flex-direction: column;
+          }
+
+          .statistics-grid {
+            gap: 9px;
+          }
+
           .stat-card {
-            padding: 10px;
+            min-height: 100px;
+            padding: 12px;
           }
 
           .stat-value {
-            font-size: 22px;
+            font-size: 23px;
           }
-        }
 
-        @media (prefers-reduced-motion: reduce) {
-          *,
-          *::before,
-          *::after {
-            transition-duration: 0.01ms !important;
-            animation-duration: 0.01ms !important;
+          .panel-heading {
+            align-items: flex-start;
+            padding: 15px 12px;
+          }
+
+          .filters-row {
+            grid-template-columns: 1fr;
+            padding: 14px 12px;
+          }
+
+          .table-wrapper {
+            overflow-x: auto;
+          }
+
+          .applications-table {
+            min-width: 760px;
+          }
+
+          .modal-backdrop {
+            align-items: flex-start;
+            padding: 10px;
+          }
+
+          .application-modal {
+            max-height: calc(100vh - 20px);
+            padding: 15px;
+            border-radius: 12px;
+          }
+
+          .modal-header h2 {
+            font-size: 17px;
+          }
+
+          .details-section {
+            padding: 12px;
+          }
+
+          .details-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+          }
+
+          .document-requirements,
+          .documents-list {
+            grid-template-columns: 1fr;
+          }
+
+          .documents-heading {
+            align-items: flex-start;
+            flex-direction: column;
+          }
+
+          .modal-footer {
+            align-items: stretch;
+            flex-direction: column;
+          }
+
+          .modal-footer-close {
+            width: 100%;
           }
         }
       `}</style>
