@@ -299,9 +299,6 @@ export default function DriverApplicationsPage() {
   }, [router]);
 
   const loadApplications = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
     try {
       const data = await fetchDriverApplications();
 
@@ -507,12 +504,6 @@ export default function DriverApplicationsPage() {
       !group.countMatches ||
       group.approvedCount !== group.count,
   );
-
-  const reviewedDocumentCount = selected
-    ? selected.documents.filter(
-        (document) => document.status !== "PENDING",
-      ).length
-    : 0;
 
   const approvedDocumentCount = selected
     ? selected.documents.filter(
@@ -833,7 +824,11 @@ export default function DriverApplicationsPage() {
           <button
             type="button"
             className="refresh-button"
-            onClick={() => setRefreshVersion((current) => current + 1)}
+            onClick={() => {
+              setError("");
+              setLoading(true);
+              setRefreshVersion((current) => current + 1);
+            }}
             disabled={loading}
           >
             {loading ? "جارٍ التحديث..." : "تحديث البيانات"}
@@ -846,7 +841,11 @@ export default function DriverApplicationsPage() {
 
             <button
               type="button"
-              onClick={() => setRefreshVersion((current) => current + 1)}
+              onClick={() => {
+                setError("");
+                setLoading(true);
+                setRefreshVersion((current) => current + 1);
+              }}
             >
               إعادة المحاولة
             </button>
