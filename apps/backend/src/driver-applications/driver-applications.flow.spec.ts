@@ -174,29 +174,29 @@ describe('Driver applications flow (real database)', () => {
     },
     documents: [
       {
+        type: 'PROFILE_PHOTO',
+        fileKey: 'test/profile-photo.jpg',
+      },
+      {
         type: 'DRIVER_LICENSE',
         fileKey: 'test/license.jpg',
-      },
-      {
-        type: 'NATIONAL_ID',
-        fileKey: 'test/national-id.jpg',
-      },
-      {
-        type: 'VEHICLE_REGISTRATION',
-        fileKey: 'test/registration.jpg',
       },
       {
         type: 'VEHICLE_INSURANCE',
         fileKey: 'test/insurance.jpg',
       },
       {
+        type: 'VEHICLE_REGISTRATION',
+        fileKey: 'test/registration.jpg',
+      },
+      ...Array.from({ length: 4 }, (_, index) => ({
         type: 'VEHICLE_PHOTO_EXTERIOR',
-        fileKey: 'test/exterior.jpg',
-      },
-      {
+        fileKey: `test/exterior-${index + 1}.jpg`,
+      })),
+      ...Array.from({ length: 4 }, (_, index) => ({
         type: 'VEHICLE_PHOTO_INTERIOR',
-        fileKey: 'test/interior.jpg',
-      },
+        fileKey: `test/interior-${index + 1}.jpg`,
+      })),
     ],
   };
 
@@ -315,7 +315,7 @@ describe('Driver applications flow (real database)', () => {
     expect(result.status).toBe('PENDING');
     expect(result.vehicleSnapshot.make).toBe('Toyota');
     expect(result.vehicleSnapshot.model).toBe('Corolla');
-    expect(result.documents).toHaveLength(6);
+    expect(result.documents).toHaveLength(12);
 
     applicationId = result.id;
 
@@ -323,15 +323,15 @@ describe('Driver applications flow (real database)', () => {
       (document: any) => document.type === 'DRIVER_LICENSE',
     );
 
-    const nationalIdDocument = result.documents.find(
-      (document: any) => document.type === 'NATIONAL_ID',
+    const profilePhotoDocument = result.documents.find(
+      (document: any) => document.type === 'PROFILE_PHOTO',
     );
 
     expect(licenseDocument).toBeTruthy();
-    expect(nationalIdDocument).toBeTruthy();
+    expect(profilePhotoDocument).toBeTruthy();
 
     approvedDocumentId = licenseDocument.id;
-    rejectedDocumentId = nationalIdDocument.id;
+    rejectedDocumentId = profilePhotoDocument.id;
   });
 
   it('يعرض طلب السائق مع بيانات المركبة والمستندات', async () => {
@@ -358,7 +358,7 @@ describe('Driver applications flow (real database)', () => {
       vehicleType: 'ECONOMY',
     });
 
-    expect(result[0].documents).toHaveLength(6);
+    expect(result[0].documents).toHaveLength(12);
 
     for (const document of result[0].documents) {
       expect(document.id).toBeTruthy();
@@ -886,7 +886,7 @@ describe('Driver applications flow (real database)', () => {
     expect(result.id).not.toBe(applicationId);
     expect(result.status).toBe('PENDING');
     expect(result.vehicleSnapshot.plateNumber).toBe('TEST-1002');
-    expect(result.documents).toHaveLength(6);
+    expect(result.documents).toHaveLength(12);
 
     for (const document of result.documents) {
       expect(document.status).toBe('PENDING');
@@ -992,7 +992,7 @@ describe('Driver applications flow (real database)', () => {
       );
     }
 
-    expect(newApplication.documents).toHaveLength(6);
+    expect(newApplication.documents).toHaveLength(12);
     expect(newApplication.vehicleSnapshot.plateNumber).toBe('TEST-1002');
 
     try {
