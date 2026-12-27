@@ -205,6 +205,19 @@ export class RiderWalletAdminService {
       )
       .digest('hex');
 
+    // مفتاح مستقل وفريد عالمياً لحركة المحفظة.
+    // المفتاح الأصلي يبقى محفوظاً في IdempotencyRecord.
+    const walletTransactionIdempotencyKey =
+      createHash('sha256')
+        .update(
+          JSON.stringify({
+            adminId,
+            scope: details.scope,
+            idempotencyKey,
+          }),
+        )
+        .digest('hex');
+
     return this.prisma.$transaction(
       async (tx) => {
         // قفل سجل المدير والتحقق من صلاحياته داخل المعاملة.
@@ -245,7 +258,7 @@ export class RiderWalletAdminService {
           );
         }
 
-        // فحص مفتاح منع التكرار قبل تنفيذ أي حركة مالية.
+        // فحص مفتاح منع التكرار الأصلي.
         const existing =
           await tx.idempotencyRecord.findUnique({
             where: {
@@ -328,7 +341,8 @@ export class RiderWalletAdminService {
               note,
               reference: reference || null,
               createdBy: adminId,
-              idempotencyKey,
+              idempotencyKey:
+                walletTransactionIdempotencyKey,
             },
           });
 
@@ -366,7 +380,7 @@ export class RiderWalletAdminService {
             transaction.createdAt.toISOString(),
         };
 
-        // حفظ النتيجة لمنع تنفيذ العملية مرة أخرى.
+        // حفظ نتيجة العملية بالمفتاح الأصلي لمنع تكرارها.
         await tx.idempotencyRecord.create({
           data: {
             userId: adminId,
