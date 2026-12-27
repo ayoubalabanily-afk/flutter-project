@@ -5,6 +5,7 @@ import { PrismaModule } from '../prisma/prisma.module';
 
 import { AdminOperationsController } from './admin-operations.controller';
 import { AdminOperationsService } from './admin-operations.service';
+import { RiderWalletAdminService } from './rider-wallet-admin.service';
 
 @Module({
   imports: [
@@ -16,9 +17,11 @@ import { AdminOperationsService } from './admin-operations.service';
   ],
   providers: [
     AdminOperationsService,
+    RiderWalletAdminService,
   ],
   exports: [
     AdminOperationsService,
+    RiderWalletAdminService,
   ],
 })
 export class AdminOperationsModule {}
