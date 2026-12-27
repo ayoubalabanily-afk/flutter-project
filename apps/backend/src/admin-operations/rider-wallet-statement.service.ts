@@ -1,3 +1,4 @@
+
 import {
   BadRequestException,
   ForbiddenException,
@@ -132,7 +133,7 @@ export class RiderWalletStatementService {
     const rider = await this.prisma.user.findFirst({
       where: {
         id: validatedRiderId,
-        role: UserRole.RIDER,
+        role: UserRole.USER,
       },
       select: {
         id: true,
@@ -190,7 +191,6 @@ export class RiderWalletStatementService {
             note: true,
             reference: true,
             createdBy: true,
-            idempotencyKey: true,
             createdAt: true,
             ride: {
               select: {
