@@ -1,4 +1,3 @@
-
 export interface Pagination {
   page: number;
   limit: number;
@@ -147,6 +146,57 @@ export interface DriverStatement {
   rides: Paginated<DriverRideStatement>;
 }
 
+export type RiderWalletTransactionType =
+  | "TOP_UP"
+  | "RIDE_PAYMENT"
+  | "ADJUSTMENT"
+  | "ADJUSTMENT_CREDIT"
+  | "ADJUSTMENT_DEBIT"
+  | "REFUND";
+
+export interface RiderWalletStatementProfile {
+  id: string;
+  fullName: string | null;
+  phone: string;
+  status: string;
+  walletBalance: string;
+  createdAt: string;
+}
+
+export interface RiderWalletRidePayment {
+  amount: string;
+  method: string;
+  status: string;
+  paidAt: string | null;
+}
+
+export interface RiderWalletRide {
+  id: string;
+  status: string;
+  fare: string;
+  paymentMethod: string;
+  completedAt: string | null;
+  payment: RiderWalletRidePayment | null;
+}
+
+export interface RiderWalletTransaction {
+  id: string;
+  type: RiderWalletTransactionType;
+  amount: string;
+  balanceAfter: string;
+  rideId: string | null;
+  note: string | null;
+  reference: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  ride: RiderWalletRide | null;
+}
+
+export interface RiderWalletStatement {
+  rider: RiderWalletStatementProfile;
+  transactions: Paginated<RiderWalletTransaction>;
+}
+
 export interface AuditLog {
   id: string;
   actorId: string | null;
@@ -180,6 +230,29 @@ export interface TopUpResult {
   createdAt: string;
 }
 
+export interface RiderWalletOperationInput {
+  operation:
+    | "TOP_UP"
+    | "ADJUSTMENT_CREDIT"
+    | "ADJUSTMENT_DEBIT"
+    | "REFUND";
+  amount: string;
+  note: string;
+  reference?: string;
+  idempotencyKey: string;
+}
+
+export interface RiderWalletOperationResult {
+  success: boolean;
+  riderId: string;
+  transactionId: string;
+  operation: RiderWalletOperationInput["operation"];
+  amount: string;
+  balanceBefore: string;
+  balanceAfter: string;
+  createdAt: string;
+}
+
 export interface ListQuery {
   page?: number;
   limit?: number;
@@ -195,6 +268,14 @@ export interface CashPaymentQuery extends ListQuery {
 export interface WalletTransactionQuery extends ListQuery {
   driverId?: string;
   type?: "TOP_UP" | "COMMISSION" | "ADJUSTMENT" | "REFUND";
+}
+
+export interface RiderWalletStatementQuery {
+  page?: number;
+  limit?: number;
+  type?: RiderWalletTransactionType;
+  dateFrom?: string;
+  dateTo?: string;
 }
 
 export interface AuditLogQuery {
@@ -324,6 +405,28 @@ export const adminOperationsApi = {
   ): Promise<TopUpResult> {
     return request<TopUpResult>(
       `drivers/${encodeURIComponent(driverId)}/top-ups`,
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+  },
+
+  getRiderWalletStatement(
+    riderId: string,
+    query: RiderWalletStatementQuery = {},
+  ): Promise<RiderWalletStatement> {
+    return request<RiderWalletStatement>(
+      `riders/${encodeURIComponent(riderId)}/statement${buildQuery(query)}`,
+    );
+  },
+
+  executeRiderWalletOperation(
+    riderId: string,
+    input: RiderWalletOperationInput,
+  ): Promise<RiderWalletOperationResult> {
+    return request<RiderWalletOperationResult>(
+      `riders/${encodeURIComponent(riderId)}/wallet-operations`,
       {
         method: "POST",
         body: JSON.stringify(input),
