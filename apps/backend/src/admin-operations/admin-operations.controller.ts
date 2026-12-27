@@ -12,6 +12,7 @@ import {
 
 import {
   PaymentStatus,
+  RiderWalletTxType,
   WalletTxType,
 } from '@prisma/client';
 
@@ -21,6 +22,7 @@ import {
   RiderWalletAdminOperation,
   RiderWalletAdminService,
 } from './rider-wallet-admin.service';
+import { RiderWalletStatementService } from './rider-wallet-statement.service';
 
 interface AuthenticatedRequest {
   user: {
@@ -50,6 +52,7 @@ export class AdminOperationsController {
   constructor(
     private readonly operations: AdminOperationsService,
     private readonly riderWalletAdmin: RiderWalletAdminService,
+    private readonly riderWalletStatement: RiderWalletStatementService,
   ) {}
 
   private parsePositiveInteger(
@@ -280,6 +283,41 @@ export class AdminOperationsController {
       req.user.id,
       driverId,
       {
+        ...dates,
+        page: this.parsePositiveInteger(page, 1, 1000000),
+        limit: this.parsePositiveInteger(limit, 20),
+      },
+    );
+  }
+
+  @Get('riders/:id/statement')
+  getRiderWalletStatement(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') riderId: string,
+    @Query('type') type?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    this.validateId(riderId);
+
+    const selectedType = this.parseEnum(
+      type,
+      Object.values(RiderWalletTxType),
+      'نوع حركة محفظة الراكب',
+    );
+
+    const dates = this.parseDateRange(
+      dateFrom,
+      dateTo,
+    );
+
+    return this.riderWalletStatement.getStatement(
+      req.user.id,
+      riderId,
+      {
+        type: selectedType,
         ...dates,
         page: this.parsePositiveInteger(page, 1, 1000000),
         limit: this.parsePositiveInteger(limit, 20),
