@@ -1,3 +1,4 @@
+
 import {
   Body,
   Controller,
@@ -150,8 +151,20 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(200)
-  logout(@Body() dto: RefreshTokenDto) {
-    return this.auth.logout(dto.refreshToken);
+  logout(
+    @Body() dto: RefreshTokenDto,
+    @Headers('cookie')
+    cookieHeader?: string,
+  ) {
+    const trustedDeviceCredential = readCookie(
+      cookieHeader,
+      TRUSTED_DEVICE_COOKIE,
+    );
+
+    return this.auth.logout(
+      dto.refreshToken,
+      trustedDeviceCredential,
+    );
   }
 
   @Get('me')
