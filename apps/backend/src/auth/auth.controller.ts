@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   HttpCode,
   Post,
   Req,
@@ -12,10 +13,40 @@ import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  AdminPasswordLoginDto,
   RefreshTokenDto,
   RequestOtpDto,
+  SetAdminPasswordDto,
   VerifyOtpDto,
 } from './dto/auth.dto';
+
+const TRUSTED_DEVICE_COOKIE = 'mishwar_admin_device';
+
+function readCookie(
+  cookieHeader: string | undefined,
+  cookieName: string,
+): string | undefined {
+  if (!cookieHeader) {
+    return undefined;
+  }
+
+  const cookie = cookieHeader
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${cookieName}=`));
+
+  if (!cookie) {
+    return undefined;
+  }
+
+  const value = cookie.slice(cookieName.length + 1);
+
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return undefined;
+  }
+}
 
 @Controller('auth')
 export class AuthController {
@@ -52,11 +83,61 @@ export class AuthController {
   @Post('admin/otp/verify')
   @HttpCode(200)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  verifyAdminOtp(@Body() dto: VerifyOtpDto) {
+  verifyAdminOtp(
+    @Body() dto: VerifyOtpDto,
+    @Headers('x-admin-challenge')
+    challengeToken?: string,
+    @Headers('user-agent')
+    userAgent?: string,
+  ) {
     return this.auth.verifyAdminOtp(
       dto.phone,
       dto.code,
       dto.deviceInfo,
+      challengeToken,
+      userAgent,
+    );
+  }
+
+  @Post('admin/password/login')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  adminPasswordLogin(
+    @Body() dto: AdminPasswordLoginDto,
+    @Headers('cookie')
+    cookieHeader?: string,
+    @Headers('user-agent')
+    userAgent?: string,
+  ) {
+    const trustedDeviceCredential = readCookie(
+      cookieHeader,
+      TRUSTED_DEVICE_COOKIE,
+    );
+
+    return this.auth.adminPasswordLogin(
+      dto.phone,
+      dto.password,
+      trustedDeviceCredential,
+      dto.deviceInfo,
+      userAgent,
+    );
+  }
+
+  @Post('admin/password/setup')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  setAdminPassword(
+    @Body() dto: SetAdminPasswordDto,
+    @Headers('x-admin-challenge')
+    challengeToken?: string,
+    @Headers('user-agent')
+    userAgent?: string,
+  ) {
+    return this.auth.setAdminPassword(
+      challengeToken ?? '',
+      dto.password,
+      'MISHWAR Admin Web',
+      userAgent,
     );
   }
 
