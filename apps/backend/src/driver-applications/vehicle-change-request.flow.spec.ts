@@ -199,7 +199,7 @@ describe('Vehicle change request flow (real database)', () => {
         year: 2023,
         color: 'Black',
         plateNumber,
-        vehicleType: 'COMFORT',
+        vehicleType: 'LUXURY',
       },
       documents: [
         {
