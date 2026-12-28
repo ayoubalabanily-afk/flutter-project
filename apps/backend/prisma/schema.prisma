@@ -121,11 +121,10 @@ enum OutboxEventStatus {
 
 enum VehicleType {
   ECONOMY
-  COMFORT
-  FAMILY
+  LUXURY
   WOMEN
-  GOODS
   MOTORCYCLE
+  AUCTION
 }
 
 enum SupportTicketStatus {
