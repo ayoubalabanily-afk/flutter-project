@@ -1,4 +1,3 @@
-
 -- MISHWAR
 -- Permanently remove obsolete vehicle categories and their records.
 -- No category conversion or record merging is performed.
@@ -39,7 +38,7 @@ WHERE
     AND "entityId" IN (SELECT "id" FROM "_obsolete_vehicle_ids"))
   OR
   ("entityType" = 'VehicleChangeRequest'
-    AND "entityId" IN (SELECT "id" FROM "_obsolete_change_request_ids'))
+    AND "entityId" IN (SELECT "id" FROM "_obsolete_change_request_ids"))
   OR
   ("entityType" = 'DriverApplicationVehicle'
     AND "entityId" IN (
