@@ -110,6 +110,14 @@ const documentLabels: Record<string, string> = {
   VEHICLE_PHOTO_INTERIOR: "صور السيارة الداخلية",
 };
 
+const vehicleTypeLabels: Record<string, string> = {
+  ECONOMY: "اقتصادية",
+  LUXURY: "رفاهية",
+  WOMEN: "نسائية",
+  MOTORCYCLE: "دراجة نارية",
+  AUCTION: "مزاد",
+};
+
 function formatDate(value: string | null) {
   if (!value) return "—";
 
@@ -1037,7 +1045,10 @@ export default function DriverApplicationsPage() {
 
                   <div className="detail-item">
                     <span>نوع المركبة</span>
-                    <strong>{selected.vehicleSnapshot.vehicleType}</strong>
+                    <strong>
+                      {vehicleTypeLabels[selected.vehicleSnapshot.vehicleType] ??
+                        "غير محدد"}
+                    </strong>
                   </div>
                 </div>
               ) : (
