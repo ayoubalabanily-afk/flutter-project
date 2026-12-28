@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  ADMIN_ACCESS_COOKIE,
+  ADMIN_REFRESH_COOKIE,
+  clearAdminSessionCookies,
+  setAdminSessionCookies,
+} from "../../../../../lib/admin-auth-cookies";
 
 const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_BASE_URL ??
   "http://localhost:3000/api/v1"
 ).replace(/\/+$/, "");
-
-const ACCESS_COOKIE = "mishwar_admin_access";
-const REFRESH_COOKIE = "mishwar_admin_refresh";
-const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
 interface AdminUser {
   id: string;
@@ -21,24 +23,14 @@ interface RefreshResponse {
   refreshToken: string;
 }
 
-function clearSession(response: NextResponse) {
-  response.cookies.set(ACCESS_COOKIE, "", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 0,
-  });
-
-  response.cookies.set(REFRESH_COOKIE, "", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 0,
-  });
-
-  return response;
+function isObject(
+  value: unknown,
+): value is Record<string, unknown> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value)
+  );
 }
 
 async function getCurrentUser(
@@ -68,11 +60,7 @@ async function getCurrentUser(
   const data: unknown = await response.json();
 
   if (
-    typeof data !== "object" ||
-    data === null ||
-    !("id" in data) ||
-    !("phone" in data) ||
-    !("role" in data) ||
+    !isObject(data) ||
     typeof data.id !== "string" ||
     typeof data.phone !== "string" ||
     typeof data.role !== "string"
@@ -87,7 +75,15 @@ async function getCurrentUser(
   return {
     ok: true,
     status: 200,
-    user: data as AdminUser,
+    user: {
+      id: data.id,
+      phone: data.phone,
+      fullName:
+        typeof data.fullName === "string"
+          ? data.fullName
+          : null,
+      role: data.role,
+    },
   };
 }
 
@@ -111,12 +107,11 @@ async function refreshTokens(
   const data: unknown = await response.json();
 
   if (
-    typeof data !== "object" ||
-    data === null ||
-    !("accessToken" in data) ||
-    !("refreshToken" in data) ||
+    !isObject(data) ||
     typeof data.accessToken !== "string" ||
-    typeof data.refreshToken !== "string"
+    typeof data.refreshToken !== "string" ||
+    !data.accessToken ||
+    !data.refreshToken
   ) {
     return null;
   }
@@ -127,37 +122,36 @@ async function refreshTokens(
   };
 }
 
-function setSessionCookies(
-  response: NextResponse,
-  tokens: RefreshResponse,
-) {
-  const secure = process.env.NODE_ENV === "production";
+function unauthorizedResponse() {
+  const response = NextResponse.json(
+    { message: "انتهت الجلسة، سجّل الدخول من جديد" },
+    { status: 401 },
+  );
 
-  response.cookies.set(ACCESS_COOKIE, tokens.accessToken, {
-    httpOnly: true,
-    secure,
-    sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_MAX_AGE_SECONDS,
-  });
+  clearAdminSessionCookies(response);
 
-  response.cookies.set(REFRESH_COOKIE, tokens.refreshToken, {
-    httpOnly: true,
-    secure,
-    sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_MAX_AGE_SECONDS,
-  });
+  return response;
+}
+
+function forbiddenResponse() {
+  const response = NextResponse.json(
+    { message: "غير مصرح بالدخول إلى لوحة الإدارة" },
+    { status: 403 },
+  );
+
+  clearAdminSessionCookies(response);
+
+  return response;
 }
 
 export async function GET(request: NextRequest) {
   try {
     const accessToken = request.cookies.get(
-      ACCESS_COOKIE,
+      ADMIN_ACCESS_COOKIE,
     )?.value;
 
     const refreshToken = request.cookies.get(
-      REFRESH_COOKIE,
+      ADMIN_REFRESH_COOKIE,
     )?.value;
 
     if (accessToken) {
@@ -165,12 +159,7 @@ export async function GET(request: NextRequest) {
 
       if (currentSession.ok && currentSession.user) {
         if (currentSession.user.role !== "ADMIN") {
-          return clearSession(
-            NextResponse.json(
-              { message: "غير مصرح بالدخول إلى لوحة الإدارة" },
-              { status: 403 },
-            ),
-          );
+          return forbiddenResponse();
         }
 
         return NextResponse.json({
@@ -188,45 +177,28 @@ export async function GET(request: NextRequest) {
     }
 
     if (!refreshToken) {
-      return clearSession(
-        NextResponse.json(
-          { message: "انتهت الجلسة، سجّل الدخول من جديد" },
-          { status: 401 },
-        ),
-      );
+      return unauthorizedResponse();
     }
 
     const newTokens = await refreshTokens(refreshToken);
 
     if (!newTokens) {
-      return clearSession(
-        NextResponse.json(
-          { message: "انتهت الجلسة، سجّل الدخول من جديد" },
-          { status: 401 },
-        ),
-      );
+      return unauthorizedResponse();
     }
 
     const refreshedSession = await getCurrentUser(
       newTokens.accessToken,
     );
 
-    if (!refreshedSession.ok || !refreshedSession.user) {
-      return clearSession(
-        NextResponse.json(
-          { message: "تعذر استعادة جلسة الإدارة" },
-          { status: 401 },
-        ),
-      );
+    if (
+      !refreshedSession.ok ||
+      !refreshedSession.user
+    ) {
+      return unauthorizedResponse();
     }
 
     if (refreshedSession.user.role !== "ADMIN") {
-      return clearSession(
-        NextResponse.json(
-          { message: "غير مصرح بالدخول إلى لوحة الإدارة" },
-          { status: 403 },
-        ),
-      );
+      return forbiddenResponse();
     }
 
     const result = NextResponse.json({
@@ -234,7 +206,10 @@ export async function GET(request: NextRequest) {
       user: refreshedSession.user,
     });
 
-    setSessionCookies(result, newTokens);
+    setAdminSessionCookies(result, {
+      accessToken: newTokens.accessToken,
+      refreshToken: newTokens.refreshToken,
+    });
 
     return result;
   } catch {
