@@ -11,13 +11,37 @@ import {
   scrypt as nodeScrypt,
   timingSafeEqual,
 } from 'crypto';
-import { promisify } from 'util';
-
 import { PrismaService } from '../prisma/prisma.service';
 import { OtpService } from './otp.service';
 import { TokensService } from './tokens.service';
 
-const scrypt = promisify(nodeScrypt);
+function deriveScrypt(
+  password: string,
+  salt: Buffer,
+  keyLength: number,
+  options: {
+    N: number;
+    r: number;
+    p: number;
+    maxmem: number;
+  },
+): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    nodeScrypt(
+      password,
+      salt,
+      keyLength,
+      options,
+      (error, derivedKey) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+        resolve(derivedKey);
+      },
+    );
+  });
+}
 
 const ADMIN_CHALLENGE_TTL = '5m';
 const TRUSTED_DEVICE_TTL_DAYS = 30;
@@ -54,7 +78,7 @@ export class AuthService {
   ): Promise<string> {
     const salt = randomBytes(16);
 
-    const derivedKey = (await scrypt(
+    const derivedKey = await deriveScrypt(
       password,
       salt,
       SCRYPT_KEY_LENGTH,
@@ -64,7 +88,7 @@ export class AuthService {
         p: 1,
         maxmem: 64 * 1024 * 1024,
       },
-    )) as Buffer;
+    );
 
     return [
       'scrypt',
@@ -104,7 +128,7 @@ export class AuthService {
         return false;
       }
 
-      const actualHash = (await scrypt(
+      const actualHash = await deriveScrypt(
         password,
         salt,
         SCRYPT_KEY_LENGTH,
@@ -114,7 +138,7 @@ export class AuthService {
           p: 1,
           maxmem: 64 * 1024 * 1024,
         },
-      )) as Buffer;
+      );
 
       return timingSafeEqual(
         actualHash,
