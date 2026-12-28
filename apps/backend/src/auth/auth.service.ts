@@ -1,3 +1,4 @@
+
 import {
   ForbiddenException,
   Injectable,
@@ -632,8 +633,35 @@ export class AuthService {
     return this.tokens.refresh(refreshToken);
   }
 
-  async logout(refreshToken: string) {
+  /**
+   * تسجيل الخروج وإلغاء اعتماد الجهاز الحالي.
+   * لا يؤثر على الأجهزة الموثوقة الأخرى.
+   */
+  async logout(
+    refreshToken: string,
+    trustedDeviceCredential?: string,
+  ) {
     await this.tokens.revoke(refreshToken);
+
+    if (
+      typeof trustedDeviceCredential === 'string' &&
+      trustedDeviceCredential.length >= 32 &&
+      trustedDeviceCredential.length <= 256
+    ) {
+      const tokenHash = this.sha256(
+        trustedDeviceCredential,
+      );
+
+      await this.prisma.adminTrustedDevice.updateMany({
+        where: {
+          tokenHash,
+          revokedAt: null,
+        },
+        data: {
+          revokedAt: new Date(),
+        },
+      });
+    }
 
     return {
       success: true,
