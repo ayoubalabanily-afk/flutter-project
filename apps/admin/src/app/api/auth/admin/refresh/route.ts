@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isSameOriginRequest } from "../../../../../lib/csrf";
+import {
+  ADMIN_REFRESH_COOKIE,
+  clearAdminSessionCookies,
+  setAdminSessionCookies,
+} from "../../../../../lib/admin-auth-cookies";
 
 const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_BASE_URL ??
@@ -11,6 +16,27 @@ interface RefreshResponse {
   refreshToken: string;
 }
 
+function isObject(
+  value: unknown,
+): value is Record<string, unknown> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value)
+  );
+}
+
+function unauthorizedResponse() {
+  const result = NextResponse.json(
+    { message: "انتهت الجلسة، سجّل الدخول من جديد" },
+    { status: 401 },
+  );
+
+  clearAdminSessionCookies(result);
+
+  return result;
+}
+
 export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) {
     return NextResponse.json(
@@ -20,18 +46,15 @@ export async function POST(request: NextRequest) {
   }
 
   const refreshToken = request.cookies.get(
-    "mishwar_admin_refresh",
+    ADMIN_REFRESH_COOKIE,
   )?.value;
 
   if (!refreshToken) {
-    return NextResponse.json(
-      { message: "انتهت الجلسة، سجّل الدخول من جديد" },
-      { status: 401 },
-    );
+    return unauthorizedResponse();
   }
 
   try {
-    const response = await fetch(
+    const backendResponse = await fetch(
       `${API_BASE_URL}/auth/refresh`,
       {
         method: "POST",
@@ -44,7 +67,7 @@ export async function POST(request: NextRequest) {
       },
     );
 
-    const responseText = await response.text();
+    const responseText = await backendResponse.text();
 
     let responseData: unknown = null;
 
@@ -59,75 +82,42 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!response.ok) {
-      const result = NextResponse.json(
-        responseData ?? {
-          message: "تعذر تجديد الجلسة",
-        },
-        { status: response.status },
-      );
-
-      if (response.status === 401) {
-        result.cookies.delete("mishwar_admin_access");
-        result.cookies.delete("mishwar_admin_refresh");
+    if (!backendResponse.ok) {
+      if (backendResponse.status === 401) {
+        return unauthorizedResponse();
       }
 
-      return result;
+      return NextResponse.json(
+        isObject(responseData)
+          ? responseData
+          : { message: "تعذر تجديد الجلسة" },
+        { status: backendResponse.status },
+      );
     }
 
     if (
-      typeof responseData !== "object" ||
-      responseData === null ||
-      !("accessToken" in responseData) ||
-      !("refreshToken" in responseData)
+      !isObject(responseData) ||
+      typeof responseData.accessToken !== "string" ||
+      typeof responseData.refreshToken !== "string" ||
+      !responseData.accessToken ||
+      !responseData.refreshToken
     ) {
       return NextResponse.json(
-        { message: "بيانات تجديد الجلسة غير مكتملة" },
+        { message: "بيانات تجديد الجلسة غير مكتملة أو غير صالحة" },
         { status: 502 },
       );
     }
 
     const tokens = responseData as RefreshResponse;
 
-    if (
-      typeof tokens.accessToken !== "string" ||
-      typeof tokens.refreshToken !== "string" ||
-      !tokens.accessToken ||
-      !tokens.refreshToken
-    ) {
-      return NextResponse.json(
-        { message: "بيانات تجديد الجلسة غير صالحة" },
-        { status: 502 },
-      );
-    }
-
-    const secure = process.env.NODE_ENV === "production";
-
     const result = NextResponse.json({
       success: true,
     });
 
-    result.cookies.set(
-      "mishwar_admin_access",
-      tokens.accessToken,
-      {
-        httpOnly: true,
-        secure,
-        sameSite: "lax",
-        path: "/",
-      },
-    );
-
-    result.cookies.set(
-      "mishwar_admin_refresh",
-      tokens.refreshToken,
-      {
-        httpOnly: true,
-        secure,
-        sameSite: "lax",
-        path: "/",
-      },
-    );
+    setAdminSessionCookies(result, {
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+    });
 
     return result;
   } catch {
