@@ -103,12 +103,18 @@ export async function POST(request: NextRequest) {
       !responseData.refreshToken
     ) {
       return NextResponse.json(
-        { message: "بيانات تجديد الجلسة غير مكتملة أو غير صالحة" },
+        {
+          message:
+            "بيانات تجديد الجلسة غير مكتملة أو غير صالحة",
+        },
         { status: 502 },
       );
     }
 
-    const tokens = responseData as RefreshResponse;
+    const tokens: RefreshResponse = {
+      accessToken: responseData.accessToken,
+      refreshToken: responseData.refreshToken,
+    };
 
     const result = NextResponse.json({
       success: true,
