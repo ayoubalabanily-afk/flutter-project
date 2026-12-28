@@ -1,16 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isSameOriginRequest } from "../../../../../../lib/csrf";
+import { setAdminSessionCookies } from "../../../../../../lib/admin-auth-cookies";
 
 const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_BASE_URL ??
   "http://localhost:3000/api/v1"
 ).replace(/\/+$/, "");
-
-const ACCESS_COOKIE = "mishwar_admin_access";
-const REFRESH_COOKIE = "mishwar_admin_refresh";
-
-const ACCESS_COOKIE_MAX_AGE = 15 * 60;
-const REFRESH_COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
 
 const LIBYA_PHONE = /^\+2189\d{8}$/;
 
@@ -26,12 +21,6 @@ interface LoginSessionResponse {
   };
 }
 
-interface LoginChallengeResponse {
-  requiresOtp: true;
-  challengeToken: string;
-  expiresInSeconds: number;
-}
-
 function isObject(
   value: unknown,
 ): value is Record<string, unknown> {
@@ -39,37 +28,6 @@ function isObject(
     typeof value === "object" &&
     value !== null &&
     !Array.isArray(value)
-  );
-}
-
-function setSessionCookies(
-  response: NextResponse,
-  session: LoginSessionResponse,
-) {
-  const secure = process.env.NODE_ENV === "production";
-
-  response.cookies.set(
-    ACCESS_COOKIE,
-    session.accessToken,
-    {
-      httpOnly: true,
-      secure,
-      sameSite: "lax",
-      path: "/",
-      maxAge: ACCESS_COOKIE_MAX_AGE,
-    },
-  );
-
-  response.cookies.set(
-    REFRESH_COOKIE,
-    session.refreshToken,
-    {
-      httpOnly: true,
-      secure,
-      sameSite: "lax",
-      path: "/",
-      maxAge: REFRESH_COOKIE_MAX_AGE,
-    },
   );
 }
 
@@ -206,7 +164,10 @@ export async function POST(request: NextRequest) {
       user: session.user,
     });
 
-    setSessionCookies(result, session);
+    setAdminSessionCookies(result, {
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken,
+    });
 
     return result;
   } catch {
