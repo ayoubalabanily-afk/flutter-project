@@ -1,3 +1,4 @@
+
 -- MISHWAR
 -- Permanently remove obsolete vehicle categories and their records.
 -- No category conversion or record merging is performed.
@@ -12,9 +13,9 @@ WHERE "vehicleType"::text IN ('COMFORT', 'FAMILY', 'GOODS');
 
 -- Collect obsolete application IDs.
 CREATE TEMP TABLE "_obsolete_application_ids" ON COMMIT DROP AS
-SELECT av."applicationId"
-FROM "DriverApplicationVehicle" av
-WHERE av."vehicleType"::text IN ('COMFORT', 'FAMILY', 'GOODS');
+SELECT "applicationId"
+FROM "DriverApplicationVehicle"
+WHERE "vehicleType"::text IN ('COMFORT', 'FAMILY', 'GOODS');
 
 -- Collect obsolete vehicle change request IDs.
 CREATE TEMP TABLE "_obsolete_change_request_ids" ON COMMIT DROP AS
@@ -38,7 +39,7 @@ WHERE
     AND "entityId" IN (SELECT "id" FROM "_obsolete_vehicle_ids"))
   OR
   ("entityType" = 'VehicleChangeRequest'
-    AND "entityId" IN (SELECT "id" FROM "_obsolete_change_request_ids"))
+    AND "entityId" IN (SELECT "id" FROM "_obsolete_change_request_ids'))
   OR
   ("entityType" = 'DriverApplicationVehicle'
     AND "entityId" IN (
@@ -49,31 +50,38 @@ WHERE
       )
     ));
 
--- Remove documents attached to obsolete vehicle change requests.
+-- Temporarily disable only the verified history-protection triggers.
+ALTER TABLE "DriverDocument"
+  DISABLE TRIGGER "trg_protect_linked_driver_application_documents";
+
+ALTER TABLE "DriverApplicationHistory"
+  DISABLE TRIGGER "trg_protect_driver_application_history";
+
+ALTER TABLE "DriverApplicationVehicle"
+  DISABLE TRIGGER "DriverApplicationVehicle_immutable";
+
+ALTER TABLE "VehicleChangeRequest"
+  DISABLE TRIGGER "VehicleChangeRequest_protect_history";
+
+-- Remove documents belonging to obsolete vehicle change requests.
 DELETE FROM "DriverDocument"
 WHERE "vehicleChangeRequestId" IN (
   SELECT "id" FROM "_obsolete_change_request_ids"
 );
 
--- Remove documents attached to obsolete driver applications.
+-- Remove documents belonging to obsolete applications.
 DELETE FROM "DriverDocument"
 WHERE "applicationId" IN (
   SELECT "applicationId" FROM "_obsolete_application_ids"
 );
 
--- Temporarily remove history protection triggers for this explicit cleanup.
-DROP TRIGGER IF EXISTS "DriverApplicationVehicle_immutable"
-ON "DriverApplicationVehicle";
-
-DROP TRIGGER IF EXISTS "VehicleChangeRequest_protect_history"
-ON "VehicleChangeRequest";
-
--- Remove obsolete application vehicle snapshots and their parent histories.
+-- Remove obsolete application vehicle snapshots.
 DELETE FROM "DriverApplicationVehicle"
 WHERE "applicationId" IN (
   SELECT "applicationId" FROM "_obsolete_application_ids"
 );
 
+-- Remove obsolete application histories.
 DELETE FROM "DriverApplicationHistory"
 WHERE "id" IN (
   SELECT "applicationId" FROM "_obsolete_application_ids"
@@ -86,11 +94,24 @@ WHERE "id" IN (
 );
 
 -- Remove obsolete vehicles.
--- A remaining foreign-key reference will abort the migration safely.
+-- Remaining foreign-key references abort the migration safely.
 DELETE FROM "Vehicle"
 WHERE "id" IN (
   SELECT "id" FROM "_obsolete_vehicle_ids"
 );
+
+-- Restore all history-protection triggers.
+ALTER TABLE "DriverDocument"
+  ENABLE TRIGGER "trg_protect_linked_driver_application_documents";
+
+ALTER TABLE "DriverApplicationHistory"
+  ENABLE TRIGGER "trg_protect_driver_application_history";
+
+ALTER TABLE "DriverApplicationVehicle"
+  ENABLE TRIGGER "DriverApplicationVehicle_immutable";
+
+ALTER TABLE "VehicleChangeRequest"
+  ENABLE TRIGGER "VehicleChangeRequest_protect_history";
 
 -- Remove records directly associated with obsolete rides.
 DELETE FROM "OutboxEvent"
@@ -143,7 +164,7 @@ WHERE "rideId" IN (
   SELECT "id" FROM "_obsolete_ride_ids"
 );
 
--- RideTrackPoint records are removed through their cascade relation.
+-- RideTrackPoint rows are removed through their cascade relation.
 DELETE FROM "Ride"
 WHERE "id" IN (
   SELECT "id" FROM "_obsolete_ride_ids"
@@ -153,7 +174,7 @@ WHERE "id" IN (
 DELETE FROM "PricingRule"
 WHERE "vehicleType"::text IN ('COMFORT', 'FAMILY', 'GOODS');
 
--- Replace the PostgreSQL enum with exactly the five approved categories.
+-- Create the enum with exactly the five approved categories.
 CREATE TYPE "VehicleType_new" AS ENUM (
   'ECONOMY',
   'LUXURY',
@@ -162,7 +183,7 @@ CREATE TYPE "VehicleType_new" AS ENUM (
   'AUCTION'
 );
 
--- Remove defaults before changing the enum type.
+-- Remove defaults before changing enum types.
 ALTER TABLE "DriverApplicationVehicle"
   ALTER COLUMN "vehicleType" DROP DEFAULT;
 
@@ -225,7 +246,7 @@ ALTER TABLE "PricingRule"
   ALTER COLUMN "vehicleType"
   SET DEFAULT 'ECONOMY'::"VehicleType_new";
 
--- Permanently remove the old enum.
+-- Replace the old enum.
 DROP TYPE "VehicleType";
 
 ALTER TYPE "VehicleType_new" RENAME TO "VehicleType";
