@@ -63,6 +63,14 @@ const statusLabels: Record<string, string> = {
   REJECTED: "مرفوض",
 };
 
+const vehicleTypeLabels: Record<string, string> = {
+  ECONOMY: "اقتصادية",
+  LUXURY: "رفاهية",
+  WOMEN: "نسائية",
+  MOTORCYCLE: "دراجة نارية",
+  AUCTION: "مزاد",
+};
+
 const documentLabels: Record<string, string> = {
   DRIVER_LICENSE: "رخصة القيادة",
   NATIONAL_ID: "الرقم الوطني",
@@ -92,9 +100,7 @@ function getErrorMessage(error: unknown) {
     : "حدث خطأ أثناء تنفيذ العملية";
 }
 
-async function fetchVehicleChangeRequests(): Promise<
-  VehicleChangeRequest[]
-> {
+async function fetchVehicleChangeRequests(): Promise<VehicleChangeRequest[]> {
   const response = await fetch("/api/admin/vehicle-change-requests", {
     method: "GET",
     credentials: "same-origin",
@@ -105,9 +111,7 @@ async function fetchVehicleChangeRequests(): Promise<
 
   if (!response.ok) {
     const message =
-      typeof data === "object" &&
-      data !== null &&
-      "message" in data
+      typeof data === "object" && data !== null && "message" in data
         ? String(data.message)
         : "تعذر تحميل طلبات تغيير المركبات";
 
@@ -163,8 +167,7 @@ export default function VehicleChangeRequestsPage() {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<FilterStatus>("ALL");
   const [search, setSearch] = useState("");
-  const [selected, setSelected] =
-    useState<VehicleChangeRequest | null>(null);
+  const [selected, setSelected] = useState<VehicleChangeRequest | null>(null);
 
   const [reviewBusyDocumentId, setReviewBusyDocumentId] = useState("");
   const [reviewError, setReviewError] = useState("");
@@ -176,8 +179,7 @@ export default function VehicleChangeRequestsPage() {
   const [decisionError, setDecisionError] = useState("");
   const [decisionSuccess, setDecisionSuccess] = useState("");
   const [decisionRejecting, setDecisionRejecting] = useState(false);
-  const [decisionRejectionReason, setDecisionRejectionReason] =
-    useState("");
+  const [decisionRejectionReason, setDecisionRejectionReason] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -226,7 +228,7 @@ export default function VehicleChangeRequestsPage() {
       approved: requests.filter((item) => item.status === "APPROVED").length,
       rejected: requests.filter((item) => item.status === "REJECTED").length,
     }),
-    [requests],
+    [requests]
   );
 
   const filteredRequests = useMemo(() => {
@@ -254,10 +256,10 @@ export default function VehicleChangeRequestsPage() {
       requestId: string,
       documentId: string,
       status: ReviewStatus,
-      note?: string,
+      note?: string
     ) => {
       const updateRequest = (
-        request: VehicleChangeRequest,
+        request: VehicleChangeRequest
       ): VehicleChangeRequest => {
         if (request.id !== requestId) return request;
 
@@ -271,26 +273,19 @@ export default function VehicleChangeRequestsPage() {
                   note: note ?? document.note,
                   reviewedAt: new Date().toISOString(),
                 }
-              : document,
+              : document
           ),
         };
       };
 
       setRequests((current) => current.map(updateRequest));
-
-      setSelected((current) =>
-        current ? updateRequest(current) : current,
-      );
+      setSelected((current) => (current ? updateRequest(current) : current));
     },
-    [],
+    []
   );
 
   const submitDocumentReview = useCallback(
-    async (
-      documentId: string,
-      status: ReviewStatus,
-      note?: string,
-    ) => {
+    async (documentId: string, status: ReviewStatus, note?: string) => {
       if (!selected) return;
 
       setReviewBusyDocumentId(documentId);
@@ -301,7 +296,9 @@ export default function VehicleChangeRequestsPage() {
 
       try {
         const response = await fetch(
-          `/api/admin/driver-applications/${encodeURIComponent(documentId)}/review`,
+          `/api/admin/driver-applications/${encodeURIComponent(
+            documentId
+          )}/review`,
           {
             method: "PATCH",
             credentials: "same-origin",
@@ -314,16 +311,14 @@ export default function VehicleChangeRequestsPage() {
               ...(note !== undefined ? { note } : {}),
             }),
             cache: "no-store",
-          },
+          }
         );
 
         const data: unknown = await response.json().catch(() => null);
 
         if (!response.ok) {
           const message =
-            typeof data === "object" &&
-            data !== null &&
-            "message" in data
+            typeof data === "object" && data !== null && "message" in data
               ? String(data.message)
               : "تعذرت مراجعة المستند";
 
@@ -338,7 +333,7 @@ export default function VehicleChangeRequestsPage() {
         setReviewSuccess(
           status === "APPROVED"
             ? "تم اعتماد المستند بنجاح."
-            : "تم رفض المستند وتسجيل السبب.",
+            : "تم رفض المستند وتسجيل السبب."
         );
       } catch (err) {
         setReviewError(getErrorMessage(err));
@@ -346,7 +341,7 @@ export default function VehicleChangeRequestsPage() {
         setReviewBusyDocumentId("");
       }
     },
-    [selected, updateDocumentStatus],
+    [selected, updateDocumentStatus]
   );
 
   const requiredDocuments = selected
@@ -357,11 +352,11 @@ export default function VehicleChangeRequestsPage() {
     : [];
 
   const pendingRequiredDocuments = requiredDocuments.filter(
-    (item) => !item.document || item.document.status === "PENDING",
+    (item) => !item.document || item.document.status === "PENDING"
   );
 
   const unapprovedRequiredDocuments = requiredDocuments.filter(
-    (item) => !item.document || item.document.status !== "APPROVED",
+    (item) => !item.document || item.document.status !== "APPROVED"
   );
 
   const canMakeFinalDecision =
@@ -372,8 +367,7 @@ export default function VehicleChangeRequestsPage() {
     !reviewBusyDocumentId;
 
   const canApprove =
-    canMakeFinalDecision &&
-    unapprovedRequiredDocuments.length === 0;
+    canMakeFinalDecision && unapprovedRequiredDocuments.length === 0;
 
   const submitFinalDecision = async (status: DecisionStatus) => {
     if (!selected || !canMakeFinalDecision) return;
@@ -385,12 +379,9 @@ export default function VehicleChangeRequestsPage() {
       return;
     }
 
-    if (
-      status === "APPROVED" &&
-      unapprovedRequiredDocuments.length > 0
-    ) {
+    if (status === "APPROVED" && unapprovedRequiredDocuments.length > 0) {
       setDecisionError(
-        "لا يمكن قبول الطلب قبل اعتماد جميع المستندات المطلوبة.",
+        "لا يمكن قبول الطلب قبل اعتماد جميع المستندات المطلوبة."
       );
       return;
     }
@@ -398,7 +389,7 @@ export default function VehicleChangeRequestsPage() {
     const confirmed = window.confirm(
       status === "APPROVED"
         ? "هل أنت متأكد من اعتماد تغيير مركبة هذا السائق؟"
-        : "هل أنت متأكد من رفض طلب تغيير المركبة؟",
+        : "هل أنت متأكد من رفض طلب تغيير المركبة؟"
     );
 
     if (!confirmed) return;
@@ -409,7 +400,9 @@ export default function VehicleChangeRequestsPage() {
 
     try {
       const response = await fetch(
-        `/api/admin/vehicle-change-requests/${encodeURIComponent(selected.id)}/decision`,
+        `/api/admin/vehicle-change-requests/${encodeURIComponent(
+          selected.id
+        )}/decision`,
         {
           method: "PATCH",
           credentials: "same-origin",
@@ -419,21 +412,17 @@ export default function VehicleChangeRequestsPage() {
           },
           body: JSON.stringify({
             status,
-            ...(status === "REJECTED"
-              ? { rejectionReason: reason }
-              : {}),
+            ...(status === "REJECTED" ? { rejectionReason: reason } : {}),
           }),
           cache: "no-store",
-        },
+        }
       );
 
       const data: unknown = await response.json().catch(() => null);
 
       if (!response.ok) {
         const message =
-          typeof data === "object" &&
-          data !== null &&
-          "message" in data
+          typeof data === "object" && data !== null && "message" in data
             ? String(data.message)
             : "تعذر تنفيذ القرار النهائي";
 
@@ -447,9 +436,7 @@ export default function VehicleChangeRequestsPage() {
       };
 
       setRequests((current) =>
-        current.map((item) =>
-          item.id === selected.id ? updatedRequest : item,
-        ),
+        current.map((item) => (item.id === selected.id ? updatedRequest : item))
       );
 
       setSelected(updatedRequest);
@@ -459,7 +446,7 @@ export default function VehicleChangeRequestsPage() {
       setDecisionSuccess(
         status === "APPROVED"
           ? "تم اعتماد تغيير المركبة بنجاح. تم تحديث المركبة الفعالة للسائق."
-          : "تم رفض طلب تغيير المركبة وتسجيل السبب.",
+          : "تم رفض طلب تغيير المركبة وتسجيل السبب."
       );
     } catch (err) {
       setDecisionError(getErrorMessage(err));
@@ -526,17 +513,9 @@ export default function VehicleChangeRequestsPage() {
               MISHWAR ADMINISTRATION
             </div>
 
-            <h1 style={{ fontSize: 25, margin: 0 }}>
-              طلبات تغيير المركبات
-            </h1>
+            <h1 style={{ fontSize: 25, margin: 0 }}>طلبات تغيير المركبات</h1>
 
-            <p
-              style={{
-                color: "#71808b",
-                margin: "9px 0 0",
-                fontSize: 14,
-              }}
-            >
+            <p style={{ color: "#71808b", margin: "9px 0 0", fontSize: 14 }}>
               مراجعة طلبات استبدال مركبات السائقين المعتمدين.
             </p>
           </div>
@@ -569,28 +548,14 @@ export default function VehicleChangeRequestsPage() {
             <div style={{ color: "#75838d", fontSize: 13 }}>
               إجمالي الطلبات
             </div>
-            <strong
-              style={{
-                display: "block",
-                fontSize: 27,
-                marginTop: 10,
-              }}
-            >
+            <strong style={{ display: "block", fontSize: 27, marginTop: 10 }}>
               {counts.total}
             </strong>
           </div>
 
           <div style={statStyle}>
-            <div style={{ color: "#946200", fontSize: 13 }}>
-              قيد المراجعة
-            </div>
-            <strong
-              style={{
-                display: "block",
-                fontSize: 27,
-                marginTop: 10,
-              }}
-            >
+            <div style={{ color: "#946200", fontSize: 13 }}>قيد المراجعة</div>
+            <strong style={{ display: "block", fontSize: 27, marginTop: 10 }}>
               {counts.pending}
             </strong>
           </div>
@@ -599,13 +564,7 @@ export default function VehicleChangeRequestsPage() {
             <div style={{ color: "#16794c", fontSize: 13 }}>
               الطلبات المقبولة
             </div>
-            <strong
-              style={{
-                display: "block",
-                fontSize: 27,
-                marginTop: 10,
-              }}
-            >
+            <strong style={{ display: "block", fontSize: 27, marginTop: 10 }}>
               {counts.approved}
             </strong>
           </div>
@@ -614,13 +573,7 @@ export default function VehicleChangeRequestsPage() {
             <div style={{ color: "#b42318", fontSize: 13 }}>
               الطلبات المرفوضة
             </div>
-            <strong
-              style={{
-                display: "block",
-                fontSize: 27,
-                marginTop: 10,
-              }}
-            >
+            <strong style={{ display: "block", fontSize: 27, marginTop: 10 }}>
               {counts.rejected}
             </strong>
           </div>
@@ -666,12 +619,14 @@ export default function VehicleChangeRequestsPage() {
               marginBottom: 20,
             }}
           >
-            {([
-              ["ALL", "الكل"],
-              ["PENDING", "قيد المراجعة"],
-              ["APPROVED", "مقبول"],
-              ["REJECTED", "مرفوض"],
-            ] as [FilterStatus, string][]).map(([value, label]) => (
+            {(
+              [
+                ["ALL", "الكل"],
+                ["PENDING", "قيد المراجعة"],
+                ["APPROVED", "مقبول"],
+                ["REJECTED", "مرفوض"],
+              ] as [FilterStatus, string][]
+            ).map(([value, label]) => (
               <button
                 key={value}
                 type="button"
@@ -680,8 +635,7 @@ export default function VehicleChangeRequestsPage() {
                   ...buttonStyle,
                   background: filter === value ? "#173448" : "#fff",
                   color: filter === value ? "#fff" : "#344957",
-                  borderColor:
-                    filter === value ? "#173448" : "#dce4e9",
+                  borderColor: filter === value ? "#173448" : "#dce4e9",
                 }}
               >
                 {label}
@@ -690,13 +644,7 @@ export default function VehicleChangeRequestsPage() {
           </div>
 
           {loading && (
-            <div
-              style={{
-                padding: 35,
-                textAlign: "center",
-                color: "#71808b",
-              }}
-            >
+            <div style={{ padding: 35, textAlign: "center", color: "#71808b" }}>
               جارٍ تحميل طلبات تغيير المركبات...
             </div>
           )}
@@ -713,7 +661,6 @@ export default function VehicleChangeRequestsPage() {
               }}
             >
               <div>{error}</div>
-
               <button
                 type="button"
                 onClick={() => void loadRequests()}
@@ -910,9 +857,7 @@ export default function VehicleChangeRequestsPage() {
 
                 <button
                   type="button"
-                  disabled={
-                    Boolean(reviewBusyDocumentId) || decisionBusy
-                  }
+                  disabled={Boolean(reviewBusyDocumentId) || decisionBusy}
                   onClick={() => setSelected(null)}
                   style={buttonStyle}
                 >
@@ -925,11 +870,7 @@ export default function VehicleChangeRequestsPage() {
               </div>
 
               <h3 style={{ fontSize: 15 }}>بيانات السائق</h3>
-
-              <p>
-                الاسم: {selected.driver?.user?.fullName || "غير متوفر"}
-              </p>
-
+              <p>الاسم: {selected.driver?.user?.fullName || "غير متوفر"}</p>
               <p dir="ltr" style={{ textAlign: "right" }}>
                 الهاتف: {selected.driver?.user?.phone || "—"}
               </p>
@@ -954,11 +895,10 @@ export default function VehicleChangeRequestsPage() {
                 <p style={{ margin: 0 }}>الطراز: {selected.model}</p>
                 <p style={{ margin: 0 }}>السنة: {selected.year}</p>
                 <p style={{ margin: 0 }}>اللون: {selected.color}</p>
+                <p style={{ margin: 0 }}>رقم اللوحة: {selected.plateNumber}</p>
                 <p style={{ margin: 0 }}>
-                  رقم اللوحة: {selected.plateNumber}
-                </p>
-                <p style={{ margin: 0 }}>
-                  نوع المركبة: {selected.vehicleType}
+                  نوع المركبة:{" "}
+                  {vehicleTypeLabels[selected.vehicleType] ?? "غير محدد"}
                 </p>
               </div>
 
@@ -981,9 +921,7 @@ export default function VehicleChangeRequestsPage() {
                       {selected.approvedVehicle.make}{" "}
                       {selected.approvedVehicle.model}
                     </p>
-                    <p>
-                      رقم اللوحة: {selected.approvedVehicle.plateNumber}
-                    </p>
+                    <p>رقم اللوحة: {selected.approvedVehicle.plateNumber}</p>
                   </div>
                 </>
               )}
@@ -1019,15 +957,12 @@ export default function VehicleChangeRequestsPage() {
                         <span style={{ fontSize: 13, fontWeight: 700 }}>
                           {documentLabels[document.type] ?? document.type}
                         </span>
-
                         <StatusBadge status={document.status} />
                       </div>
 
                       <DocumentPreview
                         documentId={document.id}
-                        label={
-                          documentLabels[document.type] ?? document.type
-                        }
+                        label={documentLabels[document.type] ?? document.type}
                       />
 
                       {document.note && (
@@ -1060,10 +995,7 @@ export default function VehicleChangeRequestsPage() {
                               Boolean(reviewBusyDocumentId) || decisionBusy
                             }
                             onClick={() =>
-                              void submitDocumentReview(
-                                document.id,
-                                "APPROVED",
-                              )
+                              void submitDocumentReview(document.id, "APPROVED")
                             }
                             style={{
                               ...buttonStyle,
@@ -1071,9 +1003,7 @@ export default function VehicleChangeRequestsPage() {
                               color: "#fff",
                               borderColor: "#16794c",
                               opacity:
-                                reviewBusyDocumentId || decisionBusy
-                                  ? 0.6
-                                  : 1,
+                                reviewBusyDocumentId || decisionBusy ? 0.6 : 1,
                             }}
                           >
                             {reviewBusyDocumentId === document.id
@@ -1098,9 +1028,7 @@ export default function VehicleChangeRequestsPage() {
                               color: "#b42318",
                               borderColor: "#efc4c1",
                               opacity:
-                                reviewBusyDocumentId || decisionBusy
-                                  ? 0.6
-                                  : 1,
+                                reviewBusyDocumentId || decisionBusy ? 0.6 : 1,
                             }}
                           >
                             رفض المستند
@@ -1161,9 +1089,7 @@ export default function VehicleChangeRequestsPage() {
                               gap: 8,
                             }}
                           >
-                            <span
-                              style={{ color: "#78858e", fontSize: 11 }}
-                            >
+                            <span style={{ color: "#78858e", fontSize: 11 }}>
                               {rejectionNote.length}/500
                             </span>
 
@@ -1178,7 +1104,7 @@ export default function VehicleChangeRequestsPage() {
                                   void submitDocumentReview(
                                     document.id,
                                     "REJECTED",
-                                    rejectionNote.trim(),
+                                    rejectionNote.trim()
                                   );
                                 }}
                                 style={{
@@ -1320,9 +1246,7 @@ export default function VehicleChangeRequestsPage() {
                           cursor: canApprove ? "pointer" : "not-allowed",
                         }}
                       >
-                        {decisionBusy
-                          ? "جارٍ التنفيذ..."
-                          : "اعتماد تغيير المركبة"}
+                        {decisionBusy ? "جارٍ التنفيذ..." : "اعتماد تغيير المركبة"}
                       </button>
 
                       <button
@@ -1411,27 +1335,21 @@ export default function VehicleChangeRequestsPage() {
                           <button
                             type="button"
                             disabled={
-                              decisionBusy ||
-                              !decisionRejectionReason.trim()
+                              decisionBusy || !decisionRejectionReason.trim()
                             }
-                            onClick={() =>
-                              void submitFinalDecision("REJECTED")
-                            }
+                            onClick={() => void submitFinalDecision("REJECTED")}
                             style={{
                               ...buttonStyle,
                               background: "#b42318",
                               color: "#fff",
                               borderColor: "#b42318",
                               opacity:
-                                decisionBusy ||
-                                !decisionRejectionReason.trim()
+                                decisionBusy || !decisionRejectionReason.trim()
                                   ? 0.5
                                   : 1,
                             }}
                           >
-                            {decisionBusy
-                              ? "جارٍ التنفيذ..."
-                              : "تأكيد رفض الطلب"}
+                            {decisionBusy ? "جارٍ التنفيذ..." : "تأكيد رفض الطلب"}
                           </button>
 
                           <button
@@ -1494,11 +1412,9 @@ export default function VehicleChangeRequestsPage() {
                   }}
                 >
                   تم اتخاذ القرار النهائي بشأن هذا الطلب.
-
                   <div style={{ marginTop: 8 }}>
                     الحالة: <StatusBadge status={selected.status} />
                   </div>
-
                   {selected.rejectionReason && (
                     <p style={{ color: "#b42318", marginBottom: 0 }}>
                       سبب الرفض: {selected.rejectionReason}
@@ -1507,10 +1423,7 @@ export default function VehicleChangeRequestsPage() {
                 </div>
               )}
 
-              <h3 style={{ fontSize: 15, marginTop: 22 }}>
-                معلومات الطلب
-              </h3>
-
+              <h3 style={{ fontSize: 15, marginTop: 22 }}>معلومات الطلب</h3>
               <p style={{ fontSize: 13 }}>
                 تاريخ التقديم: {formatDate(selected.submittedAt)}
               </p>
@@ -1532,9 +1445,9 @@ export default function VehicleChangeRequestsPage() {
                   lineHeight: 1.8,
                 }}
               >
-                اعتماد طلب تغيير المركبة يؤدي إلى أرشفة المركبة السابقة
-                وتفعيل المركبة الجديدة للسائق. لا يتم تنفيذ هذا التغيير
-                إلا بعد اعتماد جميع المستندات المطلوبة واتخاذ القرار النهائي.
+                اعتماد طلب تغيير المركبة يؤدي إلى أرشفة المركبة السابقة وتفعيل
+                المركبة الجديدة للسائق. لا يتم تنفيذ هذا التغيير إلا بعد اعتماد
+                جميع المستندات المطلوبة واتخاذ القرار النهائي.
               </p>
             </section>
           </div>
