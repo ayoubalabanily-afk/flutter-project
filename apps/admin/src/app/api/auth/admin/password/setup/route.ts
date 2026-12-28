@@ -1,16 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isSameOriginRequest } from "../../../../../../lib/csrf";
+import { setAdminSessionCookies } from "../../../../../../lib/admin-auth-cookies";
 
 const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_BASE_URL ??
   "http://localhost:3000/api/v1"
 ).replace(/\/+$/, "");
-
-const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
-
-const ACCESS_COOKIE = "mishwar_admin_access";
-const REFRESH_COOKIE = "mishwar_admin_refresh";
-const TRUSTED_DEVICE_COOKIE = "mishwar_admin_device";
 
 interface AdminSetupResponse {
   accessToken: string;
@@ -22,41 +17,6 @@ interface AdminSetupResponse {
     fullName: string | null;
     role: string;
   };
-}
-
-function setSessionCookies(
-  response: NextResponse,
-  authData: AdminSetupResponse,
-) {
-  const secure = process.env.NODE_ENV === "production";
-
-  response.cookies.set(ACCESS_COOKIE, authData.accessToken, {
-    httpOnly: true,
-    secure,
-    sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_MAX_AGE_SECONDS,
-  });
-
-  response.cookies.set(REFRESH_COOKIE, authData.refreshToken, {
-    httpOnly: true,
-    secure,
-    sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_MAX_AGE_SECONDS,
-  });
-
-  response.cookies.set(
-    TRUSTED_DEVICE_COOKIE,
-    authData.trustedDeviceCredential,
-    {
-      httpOnly: true,
-      secure,
-      sameSite: "lax",
-      path: "/",
-      maxAge: SESSION_MAX_AGE_SECONDS,
-    },
-  );
 }
 
 export async function POST(request: NextRequest) {
@@ -163,7 +123,11 @@ export async function POST(request: NextRequest) {
       user: authData.user,
     });
 
-    setSessionCookies(result, authData);
+    setAdminSessionCookies(result, {
+      accessToken: authData.accessToken,
+      refreshToken: authData.refreshToken,
+      trustedDeviceCredential: authData.trustedDeviceCredential,
+    });
 
     return result;
   } catch {
