@@ -180,11 +180,10 @@ const statusLabels: Record<string, string> = {
 
 const vehicleLabels: Record<string, string> = {
   ECONOMY: "اقتصادية",
-  COMFORT: "مريحة",
-  FAMILY: "عائلية",
+  LUXURY: "رفاهية",
   WOMEN: "نسائية",
-  GOODS: "نقل بضائع",
   MOTORCYCLE: "دراجة نارية",
+  AUCTION: "مزاد",
 };
 
 const paymentMethodLabels: Record<string, string> = {
