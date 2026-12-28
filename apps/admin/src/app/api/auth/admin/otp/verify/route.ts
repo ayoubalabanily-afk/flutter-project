@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isSameOriginRequest } from "../../../../../../lib/csrf";
+import { setAdminSessionCookies } from "../../../../../../lib/admin-auth-cookies";
 
 const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_BASE_URL ??
@@ -8,12 +9,6 @@ const API_BASE_URL = (
 
 const LIBYA_PHONE = /^\+2189\d{8}$/;
 const OTP_CODE = /^\d{6}$/;
-
-const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
-
-const ACCESS_COOKIE = "mishwar_admin_access";
-const REFRESH_COOKIE = "mishwar_admin_refresh";
-const TRUSTED_DEVICE_COOKIE = "mishwar_admin_device";
 
 interface AdminAuthResponse {
   accessToken: string;
@@ -33,38 +28,13 @@ interface AdminOtpResponse {
   expiresInSeconds?: number;
 }
 
-function setSessionCookies(
-  response: NextResponse,
-  authData: AdminAuthResponse,
-) {
-  const secure = process.env.NODE_ENV === "production";
-
-  response.cookies.set(ACCESS_COOKIE, authData.accessToken, {
-    httpOnly: true,
-    secure,
-    sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_MAX_AGE_SECONDS,
-  });
-
-  response.cookies.set(REFRESH_COOKIE, authData.refreshToken, {
-    httpOnly: true,
-    secure,
-    sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_MAX_AGE_SECONDS,
-  });
-
-  response.cookies.set(
-    TRUSTED_DEVICE_COOKIE,
-    authData.trustedDeviceCredential,
-    {
-      httpOnly: true,
-      secure,
-      sameSite: "lax",
-      path: "/",
-      maxAge: SESSION_MAX_AGE_SECONDS,
-    },
+function isObject(
+  value: unknown,
+): value is Record<string, unknown> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value)
   );
 }
 
@@ -80,10 +50,7 @@ export async function POST(request: NextRequest) {
     const body: unknown = await request.json();
 
     if (
-      typeof body !== "object" ||
-      body === null ||
-      !("phone" in body) ||
-      !("code" in body) ||
+      !isObject(body) ||
       typeof body.phone !== "string" ||
       typeof body.code !== "string" ||
       !LIBYA_PHONE.test(body.phone) ||
@@ -97,10 +64,10 @@ export async function POST(request: NextRequest) {
 
     let challengeToken: string | undefined;
 
-    if ("challengeToken" in body) {
+    if (body.challengeToken !== undefined) {
       if (
-        body.challengeToken !== undefined &&
-        typeof body.challengeToken !== "string"
+        typeof body.challengeToken !== "string" ||
+        body.challengeToken.length === 0
       ) {
         return NextResponse.json(
           { message: "بيانات التحقق غير صالحة" },
@@ -108,14 +75,15 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      challengeToken = body.challengeToken as
-        | string
-        | undefined;
+      challengeToken = body.challengeToken;
     }
 
     const headers: Record<string, string> = {
       Accept: "application/json",
       "Content-Type": "application/json",
+      "user-agent":
+        request.headers.get("user-agent") ??
+        "MISHWAR Admin Web",
     };
 
     if (challengeToken) {
@@ -160,10 +128,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (
-      typeof responseData !== "object" ||
-      responseData === null
-    ) {
+    if (!isObject(responseData)) {
       return NextResponse.json(
         { message: "استجابة المصادقة غير صالحة" },
         { status: 502 },
@@ -192,7 +157,8 @@ export async function POST(request: NextRequest) {
         success: true,
         setupRequired: true,
         challengeToken: authData.challengeToken,
-        expiresInSeconds: authData.expiresInSeconds ?? 300,
+        expiresInSeconds:
+          authData.expiresInSeconds ?? 300,
       });
     }
 
@@ -205,12 +171,16 @@ export async function POST(request: NextRequest) {
       !session.refreshToken ||
       typeof session.trustedDeviceCredential !== "string" ||
       session.trustedDeviceCredential.length < 32 ||
-      typeof session.user !== "object" ||
-      session.user === null ||
-      session.user.role !== "ADMIN"
+      !isObject(session.user) ||
+      session.user.role !== "ADMIN" ||
+      typeof session.user.id !== "string" ||
+      typeof session.user.phone !== "string"
     ) {
       return NextResponse.json(
-        { message: "بيانات جلسة الإدارة غير مكتملة أو غير صالحة" },
+        {
+          message:
+            "بيانات جلسة الإدارة غير مكتملة أو غير صالحة",
+        },
         { status: 502 },
       );
     }
@@ -221,12 +191,20 @@ export async function POST(request: NextRequest) {
       user: session.user,
     });
 
-    setSessionCookies(result, session);
+    setAdminSessionCookies(result, {
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken,
+      trustedDeviceCredential:
+        session.trustedDeviceCredential,
+    });
 
     return result;
   } catch {
     return NextResponse.json(
-      { message: "تعذر الاتصال بالخادم، حاول مرة أخرى" },
+      {
+        message:
+          "تعذر الاتصال بالخادم، حاول مرة أخرى",
+      },
       { status: 500 },
     );
   }
