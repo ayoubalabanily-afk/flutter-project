@@ -634,34 +634,15 @@ export class AuthService {
   }
 
   /**
-   * تسجيل الخروج وإلغاء اعتماد الجهاز الحالي.
-   * لا يؤثر على الأجهزة الموثوقة الأخرى.
+   * تسجيل الخروج ينهي الجلسة الحالية فقط.
+   * لا يلغي اعتماد الجهاز الموثوق، الذي يستمر حتى انتهاء
+   * مدة الثقة أو إلغائه بشكل مستقل.
    */
   async logout(
     refreshToken: string,
-    trustedDeviceCredential?: string,
+    _trustedDeviceCredential?: string,
   ) {
     await this.tokens.revoke(refreshToken);
-
-    if (
-      typeof trustedDeviceCredential === 'string' &&
-      trustedDeviceCredential.length >= 32 &&
-      trustedDeviceCredential.length <= 256
-    ) {
-      const tokenHash = this.sha256(
-        trustedDeviceCredential,
-      );
-
-      await this.prisma.adminTrustedDevice.updateMany({
-        where: {
-          tokenHash,
-          revokedAt: null,
-        },
-        data: {
-          revokedAt: new Date(),
-        },
-      });
-    }
 
     return {
       success: true,
