@@ -5,6 +5,7 @@ import { PrismaModule } from '../prisma/prisma.module';
 
 import { AdminOperationsController } from './admin-operations.controller';
 import { AdminOperationsService } from './admin-operations.service';
+import { CompanyAccountService } from './company-account.service';
 import { RiderWalletAdminService } from './rider-wallet-admin.service';
 import { RiderWalletStatementService } from './rider-wallet-statement.service';
 
@@ -18,11 +19,13 @@ import { RiderWalletStatementService } from './rider-wallet-statement.service';
   ],
   providers: [
     AdminOperationsService,
+    CompanyAccountService,
     RiderWalletAdminService,
     RiderWalletStatementService,
   ],
   exports: [
     AdminOperationsService,
+    CompanyAccountService,
     RiderWalletAdminService,
     RiderWalletStatementService,
   ],
