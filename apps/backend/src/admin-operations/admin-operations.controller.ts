@@ -19,7 +19,10 @@ import {
 
 import { JwtAuthGuard } from '../auth/jwt.guard';
 import { AdminOperationsService } from './admin-operations.service';
-import { CompanyAccountService } from './company-account.service';
+import {
+  CompanyAccountOperationInput,
+  CompanyAccountService,
+} from './company-account.service';
 import {
   RiderWalletAdminOperation,
   RiderWalletAdminService,
@@ -42,6 +45,13 @@ interface TopUpBody {
 
 interface RiderWalletOperationBody {
   operation: RiderWalletAdminOperation;
+  amount: string | number;
+  note: string;
+  reference?: string;
+  idempotencyKey: string;
+}
+
+interface CompanyAccountOperationBody {
   amount: string | number;
   note: string;
   reference?: string;
@@ -207,6 +217,27 @@ export class AdminOperationsController {
     }
   }
 
+  private validateCompanyAccountOperationBody(
+    body: CompanyAccountOperationBody,
+  ): CompanyAccountOperationInput {
+    if (
+      !body ||
+      typeof body !== 'object' ||
+      Array.isArray(body)
+    ) {
+      throw new BadRequestException(
+        'بيانات العملية المالية غير صالحة',
+      );
+    }
+
+    return {
+      amount: body.amount,
+      note: body.note,
+      reference: body.reference,
+      idempotencyKey: body.idempotencyKey,
+    };
+  }
+
   @Get('overview')
   getOverview(
     @Req() req: AuthenticatedRequest,
@@ -262,6 +293,66 @@ export class AdminOperationsController {
           20,
         ),
       },
+    );
+  }
+
+  @Post('company-account/expenses')
+  createCompanyAccountExpense(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: CompanyAccountOperationBody,
+  ) {
+    const input =
+      this.validateCompanyAccountOperationBody(body);
+
+    return this.companyAccount.createExpense(
+      req.user.id,
+      input,
+    );
+  }
+
+  @Post('company-account/adjustment-credits')
+  createCompanyAccountAdjustmentCredit(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: CompanyAccountOperationBody,
+  ) {
+    const input =
+      this.validateCompanyAccountOperationBody(body);
+
+    return this.companyAccount.adjustCredit(
+      req.user.id,
+      input,
+    );
+  }
+
+  @Post('company-account/adjustment-debits')
+  createCompanyAccountAdjustmentDebit(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: CompanyAccountOperationBody,
+  ) {
+    const input =
+      this.validateCompanyAccountOperationBody(body);
+
+    return this.companyAccount.adjustDebit(
+      req.user.id,
+      input,
+    );
+  }
+
+  @Post('company-account/commission-collections/:ledgerId')
+  collectCompanyCommission(
+    @Req() req: AuthenticatedRequest,
+    @Param('ledgerId') ledgerId: string,
+    @Body() body: CompanyAccountOperationBody,
+  ) {
+    this.validateId(ledgerId);
+
+    const input =
+      this.validateCompanyAccountOperationBody(body);
+
+    return this.companyAccount.collectCommission(
+      req.user.id,
+      ledgerId,
+      input,
     );
   }
 
