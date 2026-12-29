@@ -15,6 +15,7 @@ import { AdminRidesModule } from './admin-rides/admin-rides.module';
 import { AdminDashboardModule } from './admin-dashboard/admin-dashboard.module';
 import { SupportModule } from './support/support.module';
 import { AdminOperationsModule } from './admin-operations/admin-operations.module';
+import { AdminVehiclesModule } from './admin-vehicles/admin-vehicles.module';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { AdminOperationsModule } from './admin-operations/admin-operations.modul
     AdminDashboardModule,
     SupportModule,
     AdminOperationsModule,
+    AdminVehiclesModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
