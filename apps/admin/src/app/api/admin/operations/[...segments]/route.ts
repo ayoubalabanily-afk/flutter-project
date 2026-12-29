@@ -1,3 +1,4 @@
+
 import { NextRequest, NextResponse } from "next/server";
 
 const API_BASE_URL = (
@@ -110,15 +111,48 @@ function isValidId(value: string): boolean {
   );
 }
 
-function isAllowedPath(segments: string[]): boolean {
+function isAllowedPath(
+  segments: string[],
+  method: "GET" | "POST",
+): boolean {
   if (segments.length === 1) {
+    return (
+      method === "GET" &&
+      [
+        "overview",
+        "cash-payments",
+        "drivers",
+        "wallet-transactions",
+        "audit-logs",
+      ].includes(segments[0])
+    );
+  }
+
+  if (
+    segments.length === 2 &&
+    segments[0] === "company-account"
+  ) {
+    if (method === "GET") {
+      return [
+        "overview",
+        "transactions",
+        "pending-commissions",
+      ].includes(segments[1]);
+    }
+
     return [
-      "overview",
-      "cash-payments",
-      "drivers",
-      "wallet-transactions",
-      "audit-logs",
-    ].includes(segments[0]);
+      "expenses",
+      "adjustment-credits",
+      "adjustment-debits",
+    ].includes(segments[1]);
+  }
+
+  if (
+    segments.length === 3 &&
+    segments[0] === "company-account" &&
+    segments[1] === "commission-collections"
+  ) {
+    return method === "POST" && isValidId(segments[2]);
   }
 
   if (
@@ -126,7 +160,13 @@ function isAllowedPath(segments: string[]): boolean {
     segments[0] === "drivers" &&
     isValidId(segments[1])
   ) {
-    return ["statement", "top-ups"].includes(segments[2]);
+    if (segments[2] === "statement") {
+      return method === "GET";
+    }
+
+    if (segments[2] === "top-ups") {
+      return method === "POST";
+    }
   }
 
   if (
@@ -134,10 +174,13 @@ function isAllowedPath(segments: string[]): boolean {
     segments[0] === "riders" &&
     isValidId(segments[1])
   ) {
-    return [
-      "wallet-operations",
-      "statement",
-    ].includes(segments[2]);
+    if (segments[2] === "statement") {
+      return method === "GET";
+    }
+
+    if (segments[2] === "wallet-operations") {
+      return method === "POST";
+    }
   }
 
   return false;
@@ -152,9 +195,12 @@ async function handleRequest(
 
   if (
     !Array.isArray(segments) ||
-    !isAllowedPath(segments)
+    !isAllowedPath(segments, method)
   ) {
-    return errorResponse("مسار العمليات المالية غير صالح", 404);
+    return errorResponse(
+      "مسار العمليات المالية غير صالح",
+      404,
+    );
   }
 
   const isDriverTopUp =
@@ -165,30 +211,26 @@ async function handleRequest(
     segments[0] === "riders" &&
     segments[2] === "wallet-operations";
 
-  const isRiderStatement =
-    segments[0] === "riders" &&
-    segments[2] === "statement";
-
   if (
     method === "POST" &&
     !isDriverTopUp &&
-    !isRiderWalletOperation
+    !isRiderWalletOperation &&
+    segments[0] !== "company-account"
   ) {
-    return errorResponse("العملية المطلوبة غير مسموح بها", 405);
+    return errorResponse(
+      "العملية المطلوبة غير مسموح بها",
+      405,
+    );
   }
 
   if (
     method === "GET" &&
     (isDriverTopUp || isRiderWalletOperation)
   ) {
-    return errorResponse("طريقة الطلب غير مسموح بها", 405);
-  }
-
-  if (
-    method === "POST" &&
-    isRiderStatement
-  ) {
-    return errorResponse("طريقة الطلب غير مسموح بها", 405);
+    return errorResponse(
+      "طريقة الطلب غير مسموح بها",
+      405,
+    );
   }
 
   const accessToken = request.cookies.get(
@@ -200,7 +242,10 @@ async function handleRequest(
   )?.value;
 
   if (!accessToken && !refreshToken) {
-    return errorResponse("يجب تسجيل الدخول أولاً", 401);
+    return errorResponse(
+      "يجب تسجيل الدخول أولاً",
+      401,
+    );
   }
 
   const incomingUrl = new URL(request.url);
@@ -220,11 +265,17 @@ async function handleRequest(
     requestBody = await request.text();
 
     if (!requestBody) {
-      return errorResponse("بيانات العملية مطلوبة", 400);
+      return errorResponse(
+        "بيانات العملية مطلوبة",
+        400,
+      );
     }
 
     if (requestBody.length > 20_000) {
-      return errorResponse("حجم بيانات العملية كبير جداً", 413);
+      return errorResponse(
+        "حجم بيانات العملية كبير جداً",
+        413,
+      );
     }
   }
 
@@ -262,12 +313,19 @@ async function handleRequest(
     }
 
     if (!currentAccessToken) {
-      return errorResponse("تعذر التحقق من الجلسة", 401);
+      return errorResponse(
+        "تعذر التحقق من الجلسة",
+        401,
+      );
     }
 
     let response = await sendRequest(currentAccessToken);
 
-    if (response.status === 401 && refreshToken && !tokens) {
+    if (
+      response.status === 401 &&
+      refreshToken &&
+      !tokens
+    ) {
       tokens = await refreshSession(refreshToken);
 
       if (!tokens) {
@@ -308,7 +366,9 @@ async function handleRequest(
 
     const result = NextResponse.json(responseData, {
       status: response.status,
-      headers: { "Cache-Control": "private, no-store" },
+      headers: {
+        "Cache-Control": "private, no-store",
+      },
     });
 
     if (tokens) {
@@ -317,7 +377,10 @@ async function handleRequest(
 
     return result;
   } catch {
-    return errorResponse("تعذر الاتصال بالخادم", 500);
+    return errorResponse(
+      "تعذر الاتصال بالخادم",
+      500,
+    );
   }
 }
 
