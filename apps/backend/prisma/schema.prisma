@@ -112,6 +112,13 @@ enum CommissionLedgerType {
   OUTSTANDING_SETTLED
 }
 
+enum CompanyAccountTransactionType {
+  COMMISSION_COLLECTION
+  EXPENSE
+  ADJUSTMENT_CREDIT
+  ADJUSTMENT_DEBIT
+}
+
 enum OutboxEventStatus {
   PENDING
   PROCESSING
@@ -177,18 +184,18 @@ model User {
   // كلمة مرور حسابات الإدارة، تحفظ بتجزئة آمنة فقط.
   passwordHash String?
 
-  language  String     @default("ar")
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
+  language  String   @default("ar")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   // رصيد محفظة الراكب، مستقل تماماً عن محفظة السائق.
   walletBalance Decimal @default(0) @db.Decimal(12, 2)
 
   driverProfile DriverProfile?
 
-  refreshTokens RefreshToken[]
-  trustedDevices AdminTrustedDevice[]
-  deviceTokens  DeviceToken[]
+  refreshTokens      RefreshToken[]
+  trustedDevices     AdminTrustedDevice[]
+  deviceTokens       DeviceToken[]
   idempotencyRecords IdempotencyRecord[]
 
   ridesAsRider Ride[] @relation("RiderRides")
@@ -202,12 +209,12 @@ model User {
   ratingsGiven Rating[] @relation("RatingFrom")
   ratingsGot   Rating[] @relation("RatingTo")
 
-  reviewedDriverApplications DriverApplicationHistory[] @relation("DriverApplicationReviewer")
-  reviewedVehicleChangeRequests VehicleChangeRequest[] @relation("VehicleChangeReviewer")
+  reviewedDriverApplications    DriverApplicationHistory[] @relation("DriverApplicationReviewer")
+  reviewedVehicleChangeRequests VehicleChangeRequest[]     @relation("VehicleChangeReviewer")
 
-  supportTickets          SupportTicket[]  @relation("SupportTicketRequester")
+  supportTickets         SupportTicket[]  @relation("SupportTicketRequester")
   assignedSupportTickets SupportTicket[]  @relation("SupportTicketAssignee")
-  supportMessages         SupportMessage[] @relation("SupportMessageSender")
+  supportMessages        SupportMessage[] @relation("SupportMessageSender")
 
   @@index([status])
 }
@@ -227,7 +234,7 @@ model OtpCode {
 model RefreshToken {
   id         String    @id @default(uuid())
   userId     String
-  tokenHash  String   @unique
+  tokenHash  String    @unique
   deviceInfo String?
   expiresAt  DateTime
   revokedAt  DateTime?
@@ -272,39 +279,36 @@ model DeviceToken {
 // ───────────── السائقون ─────────────
 
 model DriverProfile {
-  id            String       @id @default(uuid())
-  userId        String       @unique
-  status        DriverStatus @default(PENDING)
-  rejectionNote String?
-  isOnline      Boolean      @default(false)
-  walletBalance       Decimal @default(0) @db.Decimal(12, 2)
-  outstandingCommission Decimal @default(0) @db.Decimal(12, 2)
-  reservedCommission    Decimal @default(0) @db.Decimal(12, 2)
-  ratingAvg     Float        @default(0)
-  ratingCount   Int          @default(0)
-  totalRides    Int          @default(0)
-
-  lastLat    Float?
-  lastLng    Float?
-  lastSeenAt DateTime?
-  location   Unsupported("geography(Point,4326)")?
-
-  approvedAt DateTime?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  id                    String                                 @id @default(uuid())
+  userId                String                                 @unique
+  status                DriverStatus                           @default(PENDING)
+  rejectionNote         String?
+  isOnline              Boolean                                @default(false)
+  walletBalance         Decimal                                @default(0) @db.Decimal(12, 2)
+  outstandingCommission Decimal                                @default(0) @db.Decimal(12, 2)
+  reservedCommission    Decimal                                @default(0) @db.Decimal(12, 2)
+  ratingAvg             Float                                  @default(0)
+  ratingCount           Int                                    @default(0)
+  totalRides            Int                                    @default(0)
+  lastLat               Float?
+  lastLng               Float?
+  lastSeenAt            DateTime?
+  location              Unsupported("geography(Point,4326)")?
+  approvedAt            DateTime?
+  createdAt             DateTime                               @default(now())
+  updatedAt             DateTime                               @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  vehicles Vehicle[]
+  vehicles              Vehicle[]
   vehicleChangeRequests VehicleChangeRequest[]
-  documents DriverDocument[]
+  documents             DriverDocument[]
+  applicationHistory    DriverApplicationHistory[]
 
-  applicationHistory DriverApplicationHistory[]
-
-  rides    Ride[] @relation("DriverRides")
-  walletTx WalletTransaction[]
+  rides                  Ride[]                  @relation("DriverRides")
+  walletTx               WalletTransaction[]
   commissionReservations CommissionReservation[]
-  commissionLedger CommissionLedger[]
+  commissionLedger       CommissionLedger[]
 
   @@index([status, isOnline])
   @@index([location], type: Gist)
@@ -313,21 +317,17 @@ model DriverProfile {
 // ───────────── سجل طلبات السائق ─────────────
 
 model DriverApplicationHistory {
-  id       String                  @id @default(uuid())
-  driverId String
-  status   DriverApplicationStatus @default(PENDING)
-
+  id              String                  @id @default(uuid())
+  driverId        String
+  status          DriverApplicationStatus @default(PENDING)
   rejectionReason String?
+  submittedAt     DateTime                @default(now())
+  reviewedAt      DateTime?
+  reviewedBy      String?
 
-  submittedAt DateTime  @default(now())
-  reviewedAt  DateTime?
-  reviewedBy  String?
-
-  driver DriverProfile @relation(fields: [driverId], references: [id], onDelete: Restrict)
-
-  reviewer User? @relation("DriverApplicationReviewer", fields: [reviewedBy], references: [id], onDelete: Restrict)
-
-  documents DriverDocument[]
+  driver          DriverProfile             @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  reviewer        User?                     @relation("DriverApplicationReviewer", fields: [reviewedBy], references: [id], onDelete: Restrict)
+  documents       DriverDocument[]
   vehicleSnapshot DriverApplicationVehicle?
 
   @@index([driverId, submittedAt])
@@ -365,8 +365,7 @@ model Vehicle {
   isActive    Boolean     @default(true)
   createdAt   DateTime    @default(now())
 
-  driver DriverProfile @relation(fields: [driverId], references: [id], onDelete: Restrict)
-
+  driver                    DriverProfile         @relation(fields: [driverId], references: [id], onDelete: Restrict)
   approvedFromChangeRequest VehicleChangeRequest? @relation("VehicleChangeApprovedVehicle")
 
   @@index([driverId, createdAt])
@@ -376,31 +375,25 @@ model Vehicle {
 // ───────────── طلبات تغيير المركبة ─────────────
 
 model VehicleChangeRequest {
-  id              String                     @id @default(uuid())
-  driverId        String
-  status          VehicleChangeRequestStatus @default(PENDING)
+  id                String                     @id @default(uuid())
+  driverId          String
+  status            VehicleChangeRequestStatus @default(PENDING)
+  make              String
+  model             String
+  year              Int
+  color             String
+  plateNumber       String
+  vehicleType       VehicleType                @default(ECONOMY)
+  rejectionReason   String?
+  submittedAt       DateTime                   @default(now())
+  reviewedAt        DateTime?
+  reviewedBy        String?
+  approvedVehicleId String?                    @unique
 
-  make            String
-  model           String
-  year            Int
-  color           String
-  plateNumber     String
-  vehicleType     VehicleType                @default(ECONOMY)
-
-  rejectionReason String?
-  submittedAt     DateTime                   @default(now())
-  reviewedAt      DateTime?
-  reviewedBy     String?
-
-  approvedVehicleId String? @unique
-
-  driver DriverProfile @relation(fields: [driverId], references: [id], onDelete: Restrict)
-
-  reviewer User? @relation("VehicleChangeReviewer", fields: [reviewedBy], references: [id], onDelete: Restrict)
-
-  approvedVehicle Vehicle? @relation("VehicleChangeApprovedVehicle", fields: [approvedVehicleId], references: [id], onDelete: Restrict)
-
-  documents DriverDocument[]
+  driver          DriverProfile    @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  reviewer        User?            @relation("VehicleChangeReviewer", fields: [reviewedBy], references: [id], onDelete: Restrict)
+  approvedVehicle Vehicle?         @relation("VehicleChangeApprovedVehicle", fields: [approvedVehicleId], references: [id], onDelete: Restrict)
+  documents       DriverDocument[]
 
   @@index([driverId, submittedAt])
   @@index([driverId, status])
@@ -415,21 +408,18 @@ model DriverDocument {
   driverId               String
   applicationId          String?
   vehicleChangeRequestId String?
+  type                   DocumentType
+  fileKey                String
+  status                 DocumentStatus @default(PENDING)
+  note                   String?
+  reviewedBy             String?
+  reviewedAt             DateTime?
+  expiresAt              DateTime?
+  createdAt              DateTime       @default(now())
 
-  type       DocumentType
-  fileKey    String
-  status     DocumentStatus @default(PENDING)
-  note       String?
-  reviewedBy String?
-  reviewedAt DateTime?
-  expiresAt  DateTime?
-  createdAt  DateTime       @default(now())
-
-  driver DriverProfile @relation(fields: [driverId], references: [id], onDelete: Cascade)
-
-  application DriverApplicationHistory? @relation(fields: [applicationId], references: [id], onDelete: Restrict)
-
-  vehicleChangeRequest VehicleChangeRequest? @relation(fields: [vehicleChangeRequestId], references: [id], onDelete: Restrict)
+  driver               DriverProfile             @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  application          DriverApplicationHistory? @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  vehicleChangeRequest VehicleChangeRequest?     @relation(fields: [vehicleChangeRequestId], references: [id], onDelete: Restrict)
 
   @@index([driverId, type])
   @@index([applicationId])
@@ -439,52 +429,46 @@ model DriverDocument {
 // ───────────── الرحلات ─────────────
 
 model Ride {
-  id          String      @id @default(uuid())
-  riderId     String
-  driverId    String?
-  status      RideStatus  @default(REQUESTED)
-  vehicleType VehicleType @default(ECONOMY)
-
-  pickupLat      Float
-  pickupLng      Float
-  pickupAddress  String?
-  dropoffLat     Float
-  dropoffLng     Float
-  dropoffAddress String?
-
-  estimatedDistanceKm  Float
-  estimatedDurationMin Float?
-  estimatedFare        Decimal @db.Decimal(10, 2)
-
+  id                       String        @id @default(uuid())
+  riderId                  String
+  driverId                 String?
+  status                   RideStatus    @default(REQUESTED)
+  vehicleType              VehicleType   @default(ECONOMY)
+  pickupLat                Float
+  pickupLng                Float
+  pickupAddress            String?
+  dropoffLat               Float
+  dropoffLng               Float
+  dropoffAddress           String?
+  estimatedDistanceKm      Float
+  estimatedDurationMin     Float?
+  estimatedFare            Decimal       @db.Decimal(10, 2)
   // نسخة ثابتة من قواعد التسعير وقت إنشاء الرحلة
-  appliedPricePerKm        Decimal? @db.Decimal(8, 2)
-  appliedMinimumFare       Decimal? @db.Decimal(8, 2)
-  appliedCommissionPercent Decimal? @db.Decimal(5, 2)
+  appliedPricePerKm        Decimal?      @db.Decimal(8, 2)
+  appliedMinimumFare       Decimal?      @db.Decimal(8, 2)
+  appliedCommissionPercent Decimal?      @db.Decimal(5, 2)
+  actualDistanceKm         Float?
+  actualDurationMin        Float?
+  finalFare                Decimal?      @db.Decimal(10, 2)
+  commissionAmount         Decimal?      @db.Decimal(10, 2)
+  driverEarning            Decimal?      @db.Decimal(10, 2)
+  paymentMethod            PaymentMethod @default(CASH)
+  cancelReason             String?
+  requestedAt              DateTime      @default(now())
+  acceptedAt               DateTime?
+  arrivedAt                DateTime?
+  startedAt                DateTime?
+  completedAt              DateTime?
+  cancelledAt              DateTime?
 
-  actualDistanceKm  Float?
-  actualDurationMin Float?
-  finalFare         Decimal? @db.Decimal(10, 2)
-  commissionAmount  Decimal? @db.Decimal(10, 2)
-  driverEarning     Decimal? @db.Decimal(10, 2)
-
-  paymentMethod PaymentMethod @default(CASH)
-  cancelReason  String?
-
-  requestedAt DateTime  @default(now())
-  acceptedAt  DateTime?
-  arrivedAt   DateTime?
-  startedAt   DateTime?
-  completedAt DateTime?
-  cancelledAt DateTime?
-
-  rider   User           @relation("RiderRides", fields: [riderId], references: [id])
-  driver  DriverProfile? @relation("DriverRides", fields: [driverId], references: [id])
-  payment Payment?
+  rider                 User                   @relation("RiderRides", fields: [riderId], references: [id])
+  driver                DriverProfile?         @relation("DriverRides", fields: [driverId], references: [id])
+  payment               Payment?
   commissionReservation CommissionReservation?
-  commissionLedger CommissionLedger[]
-  ratings Rating[]
-  trail   RideTrackPoint[]
-  supportTickets SupportTicket[]
+  commissionLedger      CommissionLedger[]
+  ratings               Rating[]
+  trail                 RideTrackPoint[]
+  supportTickets        SupportTicket[]
 
   // سجل حركات محفظة الراكب المرتبطة بالرحلة.
   riderWalletTransactions RiderWalletTransaction[]
@@ -524,9 +508,9 @@ model SupportTicket {
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
 
-  requester     User  @relation("SupportTicketRequester", fields: [requesterId], references: [id], onDelete: Restrict)
-  assignedAdmin User? @relation("SupportTicketAssignee", fields: [assignedAdminId], references: [id], onDelete: SetNull)
-  ride          Ride? @relation(fields: [rideId], references: [id], onDelete: SetNull)
+  requester     User             @relation("SupportTicketRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  assignedAdmin User?            @relation("SupportTicketAssignee", fields: [assignedAdminId], references: [id], onDelete: SetNull)
+  ride          Ride?            @relation(fields: [rideId], references: [id], onDelete: SetNull)
   messages      SupportMessage[]
 
   @@index([requesterId, createdAt])
@@ -616,22 +600,20 @@ model WalletTransaction {
 // ───────────── محفظة الراكب المستقلة ─────────────
 
 model RiderWalletTransaction {
-  id             String           @id @default(uuid())
+  id             String            @id @default(uuid())
   riderId        String
   type           RiderWalletTxType
-  amount         Decimal          @db.Decimal(12, 2)
-  balanceAfter   Decimal          @db.Decimal(12, 2)
+  amount         Decimal           @db.Decimal(12, 2)
+  balanceAfter   Decimal           @db.Decimal(12, 2)
   rideId         String?
   note           String?
   reference      String?
   createdBy      String?
   idempotencyKey String?
-  createdAt      DateTime         @default(now())
+  createdAt      DateTime          @default(now())
 
-  rider User @relation("RiderWalletOwner", fields: [riderId], references: [id], onDelete: Restrict)
-
-  ride Ride? @relation(fields: [rideId], references: [id], onDelete: Restrict)
-
+  rider         User  @relation("RiderWalletOwner", fields: [riderId], references: [id], onDelete: Restrict)
+  ride          Ride? @relation(fields: [rideId], references: [id], onDelete: Restrict)
   createdByUser User? @relation("RiderWalletAdmin", fields: [createdBy], references: [id], onDelete: SetNull)
 
   @@index([riderId, createdAt])
@@ -678,16 +660,16 @@ model AuditLog {
 // ───────────── حجز العمولة وسجلها المالي ─────────────
 
 model CommissionReservation {
-  id         String                       @id @default(uuid())
-  rideId     String                       @unique
+  id         String                      @id @default(uuid())
+  rideId     String                      @unique
   driverId   String
-  amount     Decimal                      @db.Decimal(12, 2)
-  status     CommissionReservationStatus  @default(RESERVED)
-  reservedAt DateTime                     @default(now())
+  amount     Decimal                     @db.Decimal(12, 2)
+  status     CommissionReservationStatus @default(RESERVED)
+  reservedAt DateTime                    @default(now())
   releasedAt DateTime?
   settledAt  DateTime?
-  createdAt  DateTime                     @default(now())
-  updatedAt  DateTime                     @updatedAt
+  createdAt  DateTime                    @default(now())
+  updatedAt  DateTime                    @updatedAt
 
   ride   Ride          @relation(fields: [rideId], references: [id], onDelete: Restrict)
   driver DriverProfile @relation(fields: [driverId], references: [id], onDelete: Restrict)
@@ -696,19 +678,20 @@ model CommissionReservation {
 }
 
 model CommissionLedger {
-  id                 String              @id @default(uuid())
+  id                 String               @id @default(uuid())
   driverId           String
   rideId             String?
   type               CommissionLedgerType
-  amount             Decimal             @db.Decimal(12, 2)
-  outstandingAfter   Decimal?            @db.Decimal(12, 2)
-  reservedAfter      Decimal?            @db.Decimal(12, 2)
-  walletBalanceAfter Decimal?            @db.Decimal(12, 2)
+  amount             Decimal              @db.Decimal(12, 2)
+  outstandingAfter   Decimal?             @db.Decimal(12, 2)
+  reservedAfter      Decimal?             @db.Decimal(12, 2)
+  walletBalanceAfter Decimal?             @db.Decimal(12, 2)
   note               String?
-  createdAt          DateTime            @default(now())
+  createdAt          DateTime             @default(now())
 
-  driver DriverProfile @relation(fields: [driverId], references: [id], onDelete: Restrict)
-  ride   Ride?         @relation(fields: [rideId], references: [id], onDelete: Restrict)
+  driver                     DriverProfile               @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  ride                       Ride?                       @relation(fields: [rideId], references: [id], onDelete: Restrict)
+  companyAccountTransactions CompanyAccountTransaction[]
 
   @@unique([rideId, type])
   @@index([driverId, createdAt])
@@ -719,20 +702,20 @@ model CommissionLedger {
 // ───────────── Transactional Outbox ─────────────
 
 model OutboxEvent {
-  id            String           @id @default(uuid())
+  id            String            @id @default(uuid())
   aggregateType String
   aggregateId   String
   eventType     String
   payload       Json
   status        OutboxEventStatus @default(PENDING)
-  attempts      Int              @default(0)
-  availableAt   DateTime         @default(now())
+  attempts      Int               @default(0)
+  availableAt   DateTime          @default(now())
   lockedAt      DateTime?
   lockToken     String?
   lastError     String?
   processedAt   DateTime?
-  createdAt     DateTime         @default(now())
-  updatedAt     DateTime         @updatedAt
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
 
   @@index([status, availableAt, createdAt])
   @@index([aggregateType, aggregateId, createdAt])
@@ -755,4 +738,39 @@ model IdempotencyRecord {
 
   @@unique([userId, scope, idempotencyKey])
   @@index([expiresAt])
+}
+
+// ───────────── حساب إدارة مشوار ─────────────
+
+model CompanyAccount {
+  // حساب واحد ثابت للمنصة، ومعرّفه التشغيلي: mishwar
+  id             String   @id @default("mishwar")
+  name           String   @default("حساب إدارة مشوار")
+  currency       String   @default("LYD")
+  currentBalance Decimal  @default(0) @db.Decimal(12, 2)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  transactions CompanyAccountTransaction[]
+}
+
+model CompanyAccountTransaction {
+  id                       String                        @id @default(uuid())
+  accountId                String
+  type                     CompanyAccountTransactionType
+  amount                   Decimal                       @db.Decimal(12, 2)
+  balanceAfter             Decimal                       @db.Decimal(12, 2)
+  sourceCommissionLedgerId String?                       @unique
+  idempotencyKey           String?                       @unique
+  reference                String?
+  note                     String?
+  createdBy                String?
+  createdAt                DateTime                      @default(now())
+
+  account                CompanyAccount    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  sourceCommissionLedger CommissionLedger? @relation(fields: [sourceCommissionLedgerId], references: [id], onDelete: Restrict)
+
+  @@index([accountId, createdAt])
+  @@index([type, createdAt])
+  @@index([createdBy, createdAt])
 }
