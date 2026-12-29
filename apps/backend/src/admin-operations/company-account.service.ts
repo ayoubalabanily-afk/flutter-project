@@ -1,3 +1,4 @@
+
 import {
   BadRequestException,
   ConflictException,
@@ -17,6 +18,13 @@ import {
 import { createHash } from 'crypto';
 
 import { PrismaService } from '../prisma/prisma.service';
+
+type CompanyAccountBalanceOperationType = Extract<
+  CompanyAccountTransactionType,
+  | 'EXPENSE'
+  | 'ADJUSTMENT_CREDIT'
+  | 'ADJUSTMENT_DEBIT'
+>;
 
 interface CompanyAccountTransactionsInput {
   page?: number;
@@ -736,10 +744,7 @@ export class CompanyAccountService {
   private async executeBalanceOperation(
     adminId: string,
     operation: CompanyAccountOperationInput,
-    type:
-      | CompanyAccountTransactionType.EXPENSE
-      | CompanyAccountTransactionType.ADJUSTMENT_CREDIT
-      | CompanyAccountTransactionType.ADJUSTMENT_DEBIT,
+    type: CompanyAccountBalanceOperationType,
   ) {
     await this.ensureAccount();
 
