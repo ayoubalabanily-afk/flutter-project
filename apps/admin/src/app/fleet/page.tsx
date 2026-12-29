@@ -1351,6 +1351,156 @@ export default function FleetPage() {
       </main>
 
       <style jsx>{`
+        .dashboard-sidebar {
+          position: fixed;
+          top: 0;
+          right: 0;
+          bottom: 0;
+          z-index: 90;
+          width: min(290px, 86vw);
+          display: flex;
+          flex-direction: column;
+          overflow-y: auto;
+          padding: 18px 14px;
+          background: linear-gradient(180deg, #14364a, #0d2433);
+          color: #fff;
+          box-shadow: -15px 0 45px #071c2a25;
+          transform: translateX(110%);
+          visibility: hidden;
+          transition: transform 0.24s ease, visibility 0.24s ease;
+        }
+
+        .dashboard-sidebar.sidebar-open {
+          transform: translateX(0);
+          visibility: visible;
+        }
+
+        .sidebar-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          padding: 4px 7px 19px;
+        }
+
+        .sidebar-brand {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          color: #fff;
+          text-decoration: none;
+          font-size: 20px;
+          font-weight: 700;
+        }
+
+        .sidebar-brand .brand-mark {
+          width: 36px;
+          height: 36px;
+          display: grid;
+          place-items: center;
+          border-radius: 11px;
+          background: #0ea394;
+          color: #fff;
+        }
+
+        .sidebar-close {
+          width: 34px;
+          height: 34px;
+          border: 1px solid #ffffff25;
+          border-radius: 9px;
+          background: #ffffff10;
+          color: #fff;
+          font-size: 22px;
+          cursor: pointer;
+        }
+
+        .nav-group {
+          margin-bottom: 11px;
+        }
+
+        .nav-group-title {
+          padding: 10px 12px 6px;
+          color: #8fb3b8;
+          font-size: 11px;
+        }
+
+        .nav-link {
+          display: block;
+          margin: 2px 0;
+          padding: 10px 12px;
+          border-radius: 9px;
+          color: #fff;
+          text-decoration: none;
+          font-size: 13px;
+          transition: background 0.15s ease;
+        }
+
+        .nav-link:hover {
+          background: #ffffff14;
+        }
+
+        .nav-link-active {
+          background: #087f75;
+          font-weight: 700;
+          box-shadow: inset -3px 0 0 #6ee7d8;
+        }
+
+        .sidebar-footer {
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          margin-top: auto;
+          padding: 16px 5px 5px;
+          border-top: 1px solid #ffffff20;
+        }
+
+        .admin-avatar {
+          width: 34px;
+          height: 34px;
+          flex: 0 0 34px;
+          display: grid;
+          place-items: center;
+          border-radius: 50%;
+          background: #e2f1ef;
+          color: #087f75;
+          font-weight: 700;
+        }
+
+        .admin-identity {
+          min-width: 0;
+          flex: 1;
+          display: grid;
+          gap: 3px;
+        }
+
+        .admin-identity strong {
+          overflow: hidden;
+          color: #fff;
+          font-size: 11px;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .admin-identity span {
+          color: #a6c2c4;
+          font-size: 10px;
+        }
+
+        .logout-button {
+          padding: 7px 10px;
+          border: 1px solid #ffffff30;
+          border-radius: 8px;
+          background: transparent;
+          color: #fff;
+          font-size: 10px;
+          cursor: pointer;
+        }
+
+        .logout-button:disabled {
+          cursor: wait;
+          opacity: 0.55;
+        }
+
         .fleet-shell {
           min-height: 100vh;
           background: #f4f7fa;
