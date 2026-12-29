@@ -1,4 +1,3 @@
-
 import {
   BadRequestException,
   ConflictException,
@@ -30,6 +29,14 @@ interface CompanyAccountTransactionsInput {
   page?: number;
   limit?: number;
   type?: CompanyAccountTransactionType;
+  dateFrom?: Date;
+  dateTo?: Date;
+  search?: string;
+}
+
+interface CompanyAccountPendingCommissionsInput {
+  page?: number;
+  limit?: number;
   dateFrom?: Date;
   dateTo?: Date;
   search?: string;
@@ -585,6 +592,189 @@ export class CompanyAccountService {
         ),
 
         transactionCount,
+      },
+
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  async listPendingCommissions(
+    adminId: string,
+    input: CompanyAccountPendingCommissionsInput = {},
+  ) {
+    await this.ensureAdmin(adminId);
+
+    this.validateInput(input);
+
+    await this.ensureAccount();
+
+    const pagination = this.normalizePagination(input);
+    const search = input.search?.trim();
+
+    const where: Prisma.CommissionLedgerWhereInput = {
+      type: CommissionLedgerType.COMMISSION_CHARGED,
+
+      amount: {
+        gt: new Prisma.Decimal(0),
+      },
+
+      companyAccountTransactions: {
+        none: {},
+      },
+
+      ...(input.dateFrom || input.dateTo
+        ? {
+            createdAt: {
+              ...(input.dateFrom
+                ? {
+                    gte: input.dateFrom,
+                  }
+                : {}),
+
+              ...(input.dateTo
+                ? {
+                    lte: input.dateTo,
+                  }
+                : {}),
+            },
+          }
+        : {}),
+
+      ...(search
+        ? {
+            OR: [
+              {
+                id: {
+                  contains: search,
+                  mode: 'insensitive',
+                },
+              },
+              {
+                rideId: {
+                  contains: search,
+                  mode: 'insensitive',
+                },
+              },
+              {
+                driver: {
+                  user: {
+                    fullName: {
+                      contains: search,
+                      mode: 'insensitive',
+                    },
+                  },
+                },
+              },
+              {
+                driver: {
+                  user: {
+                    phone: {
+                      contains: search,
+                      mode: 'insensitive',
+                    },
+                  },
+                },
+              },
+            ],
+          }
+        : {}),
+    };
+
+    const [items, total, aggregate] =
+      await this.prisma.$transaction([
+        this.prisma.commissionLedger.findMany({
+          where,
+
+          orderBy: {
+            createdAt: 'desc',
+          },
+
+          skip: pagination.skip,
+          take: pagination.limit,
+
+          select: {
+            id: true,
+            rideId: true,
+            amount: true,
+            createdAt: true,
+            note: true,
+
+            driver: {
+              select: {
+                id: true,
+                user: {
+                  select: {
+                    fullName: true,
+                    phone: true,
+                  },
+                },
+              },
+            },
+
+            ride: {
+              select: {
+                id: true,
+                completedAt: true,
+                finalFare: true,
+                paymentMethod: true,
+              },
+            },
+          },
+        }),
+
+        this.prisma.commissionLedger.count({
+          where,
+        }),
+
+        this.prisma.commissionLedger.aggregate({
+          where,
+          _sum: {
+            amount: true,
+          },
+        }),
+      ]);
+
+    return {
+      items: items.map((item) => ({
+        ledgerId: item.id,
+        rideId: item.rideId,
+        amount: item.amount.toString(),
+        note: item.note,
+        createdAt: item.createdAt.toISOString(),
+
+        driver: {
+          id: item.driver.id,
+          fullName: item.driver.user.fullName,
+          phone: item.driver.user.phone,
+        },
+
+        ride: item.ride
+          ? {
+              id: item.ride.id,
+              completedAt:
+                item.ride.completedAt?.toISOString() ?? null,
+              finalFare:
+                item.ride.finalFare?.toString() ?? null,
+              paymentMethod: item.ride.paymentMethod,
+            }
+          : null,
+
+        collectionStatus: 'PENDING',
+      })),
+
+      totals: {
+        pendingAmount:
+          aggregate._sum.amount?.toString() ?? '0',
+        pendingCount: total,
+      },
+
+      pagination: {
+        page: pagination.page,
+        limit: pagination.limit,
+        total,
+        totalPages: Math.ceil(
+          total / pagination.limit,
+        ),
       },
 
       generatedAt: new Date().toISOString(),
