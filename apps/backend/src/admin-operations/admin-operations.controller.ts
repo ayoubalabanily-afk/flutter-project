@@ -256,6 +256,38 @@ export class AdminOperationsController {
     );
   }
 
+  @Get('company-account/pending-commissions')
+  listPendingCommissions(
+    @Req() req: AuthenticatedRequest,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const dates = this.parseDateRange(
+      dateFrom,
+      dateTo,
+    );
+
+    return this.companyAccount.listPendingCommissions(
+      req.user.id,
+      {
+        ...dates,
+        search: this.validateSearch(search),
+        page: this.parsePositiveInteger(
+          page,
+          1,
+          1000000,
+        ),
+        limit: this.parsePositiveInteger(
+          limit,
+          20,
+        ),
+      },
+    );
+  }
+
   @Get('company-account/transactions')
   listCompanyAccountTransactions(
     @Req() req: AuthenticatedRequest,
