@@ -142,14 +142,6 @@ const driverStatusLabels: Record<string, string> = {
   INACTIVE: "غير نشط",
 };
 
-const userStatusLabels: Record<string, string> = {
-  ACTIVE: "نشط",
-  INACTIVE: "غير نشط",
-  SUSPENDED: "موقوف",
-  PENDING: "قيد المراجعة",
-  BLOCKED: "محظور",
-};
-
 const rideStatusLabels: Record<string, string> = {
   REQUESTED: "بانتظار سائق",
   ACCEPTED: "تم القبول",
@@ -486,24 +478,28 @@ export default function FleetPage() {
     }
 
     if (activeTab === "vehicles") {
-      setLoading(true);
-      setError("");
+      void Promise.resolve().then(() => {
+        if (controller.signal.aborted) return;
 
-      fetchVehicles(params, controller.signal)
-        .then((result) => {
-          setVehicles(result.items);
-          setVehiclesPagination(result.pagination);
-        })
-        .catch((exception: unknown) => {
-          if (!controller.signal.aborted) {
-            setError(getErrorMessage(exception));
-          }
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) {
-            setLoading(false);
-          }
-        });
+        setLoading(true);
+        setError("");
+
+        return fetchVehicles(params, controller.signal)
+          .then((result) => {
+            setVehicles(result.items);
+            setVehiclesPagination(result.pagination);
+          })
+          .catch((exception: unknown) => {
+            if (!controller.signal.aborted) {
+              setError(getErrorMessage(exception));
+            }
+          })
+          .finally(() => {
+            if (!controller.signal.aborted) {
+              setLoading(false);
+            }
+          });
+      });
     }
 
     return () => controller.abort();
@@ -535,25 +531,29 @@ export default function FleetPage() {
     }
 
     if (activeTab === "ratings") {
-      setLoading(true);
-      setError("");
+      void Promise.resolve().then(() => {
+        if (controller.signal.aborted) return;
 
-      fetchRatings(params, controller.signal)
-        .then((result) => {
-          setRatings(result.items);
-          setRatingsPagination(result.pagination);
-          setRatingStatistics(result.statistics);
-        })
-        .catch((exception: unknown) => {
-          if (!controller.signal.aborted) {
-            setError(getErrorMessage(exception));
-          }
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) {
-            setLoading(false);
-          }
-        });
+        setLoading(true);
+        setError("");
+
+        return fetchRatings(params, controller.signal)
+          .then((result) => {
+            setRatings(result.items);
+            setRatingsPagination(result.pagination);
+            setRatingStatistics(result.statistics);
+          })
+          .catch((exception: unknown) => {
+            if (!controller.signal.aborted) {
+              setError(getErrorMessage(exception));
+            }
+          })
+          .finally(() => {
+            if (!controller.signal.aborted) {
+              setLoading(false);
+            }
+          });
+      });
     }
 
     return () => controller.abort();
@@ -638,11 +638,6 @@ export default function FleetPage() {
       setLoggingOut(false);
     }
   };
-
-  const currentPagination =
-    activeTab === "vehicles"
-      ? vehiclesPagination
-      : ratingsPagination;
 
   if (checking) {
     return (
