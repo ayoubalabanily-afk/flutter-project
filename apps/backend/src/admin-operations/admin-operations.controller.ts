@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 
 import {
+  CompanyAccountTransactionType,
   PaymentStatus,
   RiderWalletTxType,
   WalletTxType,
@@ -18,6 +19,7 @@ import {
 
 import { JwtAuthGuard } from '../auth/jwt.guard';
 import { AdminOperationsService } from './admin-operations.service';
+import { CompanyAccountService } from './company-account.service';
 import {
   RiderWalletAdminOperation,
   RiderWalletAdminService,
@@ -51,6 +53,7 @@ interface RiderWalletOperationBody {
 export class AdminOperationsController {
   constructor(
     private readonly operations: AdminOperationsService,
+    private readonly companyAccount: CompanyAccountService,
     private readonly riderWalletAdmin: RiderWalletAdminService,
     private readonly riderWalletStatement: RiderWalletStatementService,
   ) {}
@@ -213,6 +216,55 @@ export class AdminOperationsController {
     );
   }
 
+  @Get('company-account/overview')
+  getCompanyAccountOverview(
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.companyAccount.getOverview(
+      req.user.id,
+    );
+  }
+
+  @Get('company-account/transactions')
+  listCompanyAccountTransactions(
+    @Req() req: AuthenticatedRequest,
+    @Query('type') type?: string,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const selectedType = this.parseEnum(
+      type,
+      Object.values(CompanyAccountTransactionType),
+      'نوع حركة حساب الإدارة',
+    );
+
+    const dates = this.parseDateRange(
+      dateFrom,
+      dateTo,
+    );
+
+    return this.companyAccount.listTransactions(
+      req.user.id,
+      {
+        type: selectedType,
+        ...dates,
+        search: this.validateSearch(search),
+        page: this.parsePositiveInteger(
+          page,
+          1,
+          1000000,
+        ),
+        limit: this.parsePositiveInteger(
+          limit,
+          20,
+        ),
+      },
+    );
+  }
+
   @Get('cash-payments')
   listCashPayments(
     @Req() req: AuthenticatedRequest,
@@ -240,8 +292,15 @@ export class AdminOperationsController {
         status: selectedStatus,
         ...dates,
         search: this.validateSearch(search),
-        page: this.parsePositiveInteger(page, 1, 1000000),
-        limit: this.parsePositiveInteger(limit, 20),
+        page: this.parsePositiveInteger(
+          page,
+          1,
+          1000000,
+        ),
+        limit: this.parsePositiveInteger(
+          limit,
+          20,
+        ),
       },
     );
   }
@@ -257,8 +316,15 @@ export class AdminOperationsController {
       req.user.id,
       {
         search: this.validateSearch(search),
-        page: this.parsePositiveInteger(page, 1, 1000000),
-        limit: this.parsePositiveInteger(limit, 20),
+        page: this.parsePositiveInteger(
+          page,
+          1,
+          1000000,
+        ),
+        limit: this.parsePositiveInteger(
+          limit,
+          20,
+        ),
       },
     );
   }
@@ -284,8 +350,15 @@ export class AdminOperationsController {
       driverId,
       {
         ...dates,
-        page: this.parsePositiveInteger(page, 1, 1000000),
-        limit: this.parsePositiveInteger(limit, 20),
+        page: this.parsePositiveInteger(
+          page,
+          1,
+          1000000,
+        ),
+        limit: this.parsePositiveInteger(
+          limit,
+          20,
+        ),
       },
     );
   }
@@ -319,8 +392,15 @@ export class AdminOperationsController {
       {
         type: selectedType,
         ...dates,
-        page: this.parsePositiveInteger(page, 1, 1000000),
-        limit: this.parsePositiveInteger(limit, 20),
+        page: this.parsePositiveInteger(
+          page,
+          1,
+          1000000,
+        ),
+        limit: this.parsePositiveInteger(
+          limit,
+          20,
+        ),
       },
     );
   }
@@ -358,8 +438,15 @@ export class AdminOperationsController {
         type: selectedType,
         ...dates,
         search: this.validateSearch(search),
-        page: this.parsePositiveInteger(page, 1, 1000000),
-        limit: this.parsePositiveInteger(limit, 20),
+        page: this.parsePositiveInteger(
+          page,
+          1,
+          1000000,
+        ),
+        limit: this.parsePositiveInteger(
+          limit,
+          20,
+        ),
       },
     );
   }
@@ -474,8 +561,15 @@ export class AdminOperationsController {
         entityId,
         actorId,
         ...dates,
-        page: this.parsePositiveInteger(page, 1, 1000000),
-        limit: this.parsePositiveInteger(limit, 20),
+        page: this.parsePositiveInteger(
+          page,
+          1,
+          1000000,
+        ),
+        limit: this.parsePositiveInteger(
+          limit,
+          20,
+        ),
       },
     );
   }
