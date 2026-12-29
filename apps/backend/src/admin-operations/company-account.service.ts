@@ -1,15 +1,20 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 
 import {
   CompanyAccountTransactionType,
+  CommissionLedgerType,
   Prisma,
   UserRole,
   UserStatus,
 } from '@prisma/client';
+
+import { createHash } from 'crypto';
 
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -22,6 +27,13 @@ interface CompanyAccountTransactionsInput {
   search?: string;
 }
 
+export interface CompanyAccountOperationInput {
+  amount: string | number;
+  note: string;
+  reference?: string;
+  idempotencyKey: string;
+}
+
 @Injectable()
 export class CompanyAccountService {
   private readonly accountId = 'mishwar';
@@ -30,9 +42,13 @@ export class CompanyAccountService {
     private readonly prisma: PrismaService,
   ) {}
 
-  private async ensureAdmin(adminId: string) {
+  private async ensureAdmin(
+    adminId: string,
+  ) {
     const admin = await this.prisma.user.findUnique({
-      where: { id: adminId },
+      where: {
+        id: adminId,
+      },
       select: {
         id: true,
         role: true,
@@ -120,6 +136,83 @@ export class CompanyAccountService {
     }
   }
 
+  private validateOperationInput(
+    input: CompanyAccountOperationInput,
+  ) {
+    if (
+      !input ||
+      typeof input !== 'object' ||
+      Array.isArray(input)
+    ) {
+      throw new BadRequestException(
+        'بيانات العملية المالية غير صالحة',
+      );
+    }
+
+    const amountText = String(
+      input.amount ?? '',
+    ).trim();
+
+    if (
+      !/^\d{1,9}(\.\d{1,2})?$/.test(amountText)
+    ) {
+      throw new BadRequestException(
+        'مبلغ العملية غير صالح',
+      );
+    }
+
+    const amount = new Prisma.Decimal(
+      amountText,
+    );
+
+    if (
+      !amount.greaterThan(0) ||
+      amount.greaterThan(1000000)
+    ) {
+      throw new BadRequestException(
+        'يجب أن يكون المبلغ أكبر من صفر ولا يتجاوز مليون دينار',
+      );
+    }
+
+    if (
+      typeof input.note !== 'string' ||
+      input.note.trim().length < 3 ||
+      input.note.trim().length > 500
+    ) {
+      throw new BadRequestException(
+        'سبب العملية مطلوب ويجب ألا يتجاوز 500 حرف',
+      );
+    }
+
+    const reference =
+      input.reference?.trim() ?? '';
+
+    if (reference.length > 120) {
+      throw new BadRequestException(
+        'مرجع العملية طويل جداً',
+      );
+    }
+
+    const idempotencyKey =
+      input.idempotencyKey?.trim();
+
+    if (
+      !idempotencyKey ||
+      idempotencyKey.length > 128
+    ) {
+      throw new BadRequestException(
+        'مفتاح منع تكرار العملية مطلوب وغير صالح',
+      );
+    }
+
+    return {
+      amount,
+      note: input.note.trim(),
+      reference,
+      idempotencyKey,
+    };
+  }
+
   private async ensureAccount() {
     return this.prisma.companyAccount.upsert({
       where: {
@@ -128,6 +221,251 @@ export class CompanyAccountService {
       update: {},
       create: {
         id: this.accountId,
+      },
+    });
+  }
+
+  private createRequestHash(
+    data: Record<string, string>,
+  ) {
+    return createHash('sha256')
+      .update(JSON.stringify(data))
+      .digest('hex');
+  }
+
+  private createTransactionIdempotencyKey(
+    adminId: string,
+    scope: string,
+    idempotencyKey: string,
+  ) {
+    return createHash('sha256')
+      .update(
+        JSON.stringify({
+          adminId,
+          scope,
+          idempotencyKey,
+        }),
+      )
+      .digest('hex');
+  }
+
+  private async lockAndVerifyAdmin(
+    tx: Prisma.TransactionClient,
+    adminId: string,
+  ) {
+    const lockedAdmin =
+      await tx.$queryRaw<Array<{ id: string }>>(
+        Prisma.sql`
+          SELECT "id"
+          FROM "User"
+          WHERE "id" = ${adminId}
+          FOR UPDATE
+        `,
+      );
+
+    if (lockedAdmin.length !== 1) {
+      throw new ForbiddenException(
+        'هذه العملية متاحة للمدير النشط فقط',
+      );
+    }
+
+    const admin = await tx.user.findUnique({
+      where: {
+        id: adminId,
+      },
+      select: {
+        id: true,
+        role: true,
+        status: true,
+      },
+    });
+
+    if (
+      !admin ||
+      admin.role !== UserRole.ADMIN ||
+      admin.status !== UserStatus.ACTIVE
+    ) {
+      throw new ForbiddenException(
+        'هذه العملية متاحة للمدير النشط فقط',
+      );
+    }
+  }
+
+  private async lockAccount(
+    tx: Prisma.TransactionClient,
+  ) {
+    const lockedAccount =
+      await tx.$queryRaw<Array<{ id: string }>>(
+        Prisma.sql`
+          SELECT "id"
+          FROM "CompanyAccount"
+          WHERE "id" = ${this.accountId}
+          FOR UPDATE
+        `,
+      );
+
+    if (lockedAccount.length !== 1) {
+      throw new NotFoundException(
+        'حساب إدارة مشوار غير موجود',
+      );
+    }
+
+    const account =
+      await tx.companyAccount.findUnique({
+        where: {
+          id: this.accountId,
+        },
+      });
+
+    if (!account) {
+      throw new NotFoundException(
+        'حساب إدارة مشوار غير موجود',
+      );
+    }
+
+    return account;
+  }
+
+  private async checkIdempotency(
+    tx: Prisma.TransactionClient,
+    adminId: string,
+    scope: string,
+    idempotencyKey: string,
+    requestHash: string,
+  ) {
+    const existing =
+      await tx.idempotencyRecord.findUnique({
+        where: {
+          userId_scope_idempotencyKey: {
+            userId: adminId,
+            scope,
+            idempotencyKey,
+          },
+        },
+      });
+
+    if (!existing) {
+      return null;
+    }
+
+    if (existing.requestHash !== requestHash) {
+      throw new ConflictException(
+        'مفتاح العملية مستخدم لطلب مختلف',
+      );
+    }
+
+    if (existing.responseBody) {
+      return existing.responseBody;
+    }
+
+    throw new ConflictException(
+      'العملية مسجلة مسبقاً ولا تتوفر نتيجة محفوظة. راجع كشف حساب الإدارة قبل إنشاء عملية جديدة.',
+    );
+  }
+
+  private async saveIdempotency(
+    tx: Prisma.TransactionClient,
+    adminId: string,
+    scope: string,
+    idempotencyKey: string,
+    requestHash: string,
+    response: Record<string, unknown>,
+  ) {
+    await tx.idempotencyRecord.create({
+      data: {
+        userId: adminId,
+        scope,
+        idempotencyKey,
+        requestHash,
+        responseStatus: 201,
+        responseBody:
+          response as Prisma.InputJsonObject,
+        expiresAt: new Date(
+          '9999-12-31T23:59:59.999Z',
+        ),
+      },
+    });
+  }
+
+  private async createAccountTransaction(
+    tx: Prisma.TransactionClient,
+    data: {
+      type: CompanyAccountTransactionType;
+      amount: Prisma.Decimal;
+      balanceAfter: Prisma.Decimal;
+      reference: string;
+      note: string;
+      adminId: string;
+      idempotencyKey: string;
+      sourceCommissionLedgerId?: string;
+    },
+  ) {
+    const transaction =
+      await tx.companyAccountTransaction.create({
+        data: {
+          accountId: this.accountId,
+          type: data.type,
+          amount: data.amount,
+          balanceAfter: data.balanceAfter,
+          reference: data.reference || null,
+          note: data.note,
+          createdBy: data.adminId,
+          idempotencyKey: data.idempotencyKey,
+          sourceCommissionLedgerId:
+            data.sourceCommissionLedgerId ?? null,
+        },
+      });
+
+    await tx.companyAccount.update({
+      where: {
+        id: this.accountId,
+      },
+      data: {
+        currentBalance: data.balanceAfter,
+      },
+    });
+
+    return transaction;
+  }
+
+  private async createAuditLog(
+    tx: Prisma.TransactionClient,
+    data: {
+      adminId: string;
+      action: string;
+      transactionId: string;
+      amount: Prisma.Decimal;
+      balanceBefore: Prisma.Decimal;
+      balanceAfter: Prisma.Decimal;
+      note: string;
+      reference: string;
+      idempotencyKey: string;
+      sourceCommissionLedgerId?: string;
+    },
+  ) {
+    const meta: Prisma.InputJsonObject = {
+      amount: data.amount.toString(),
+      balanceBefore: data.balanceBefore.toString(),
+      balanceAfter: data.balanceAfter.toString(),
+      note: data.note,
+      reference: data.reference,
+      transactionId: data.transactionId,
+      idempotencyKey: data.idempotencyKey,
+      ...(data.sourceCommissionLedgerId
+        ? {
+            sourceCommissionLedgerId:
+              data.sourceCommissionLedgerId,
+          }
+        : {}),
+    };
+
+    await tx.auditLog.create({
+      data: {
+        actorId: data.adminId,
+        action: data.action,
+        entityType: 'CompanyAccountTransaction',
+        entityId: data.transactionId,
+        meta,
       },
     });
   }
@@ -393,5 +731,388 @@ export class CompanyAccountService {
         ),
       },
     };
+  }
+
+  private async executeBalanceOperation(
+    adminId: string,
+    operation: CompanyAccountOperationInput,
+    type:
+      | CompanyAccountTransactionType.EXPENSE
+      | CompanyAccountTransactionType.ADJUSTMENT_CREDIT
+      | CompanyAccountTransactionType.ADJUSTMENT_DEBIT,
+  ) {
+    await this.ensureAccount();
+
+    const {
+      amount,
+      note,
+      reference,
+      idempotencyKey,
+    } = this.validateOperationInput(operation);
+
+    const scope = `COMPANY_ACCOUNT_${type}`;
+
+    const requestHash = this.createRequestHash({
+      type,
+      amount: amount.toFixed(2),
+      note,
+      reference,
+    });
+
+    const transactionIdempotencyKey =
+      this.createTransactionIdempotencyKey(
+        adminId,
+        scope,
+        idempotencyKey,
+      );
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        await this.lockAndVerifyAdmin(
+          tx,
+          adminId,
+        );
+
+        const account = await this.lockAccount(tx);
+
+        const existing =
+          await this.checkIdempotency(
+            tx,
+            adminId,
+            scope,
+            idempotencyKey,
+            requestHash,
+          );
+
+        if (existing) {
+          return existing;
+        }
+
+        const balanceBefore =
+          new Prisma.Decimal(
+            account.currentBalance,
+          );
+
+        const isCredit =
+          type ===
+          CompanyAccountTransactionType.ADJUSTMENT_CREDIT;
+
+        const balanceAfter = isCredit
+          ? balanceBefore.add(amount)
+          : balanceBefore.sub(amount);
+
+        if (balanceAfter.lessThan(0)) {
+          throw new BadRequestException(
+            'رصيد حساب إدارة مشوار غير كافٍ لتنفيذ هذه العملية',
+          );
+        }
+
+        const transaction =
+          await this.createAccountTransaction(
+            tx,
+            {
+              type,
+              amount,
+              balanceAfter,
+              reference,
+              note,
+              adminId,
+              idempotencyKey:
+                transactionIdempotencyKey,
+            },
+          );
+
+        const auditAction =
+          type === CompanyAccountTransactionType.EXPENSE
+            ? 'COMPANY_ACCOUNT_EXPENSE'
+            : isCredit
+              ? 'COMPANY_ACCOUNT_ADJUSTMENT_CREDIT'
+              : 'COMPANY_ACCOUNT_ADJUSTMENT_DEBIT';
+
+        await this.createAuditLog(tx, {
+          adminId,
+          action: auditAction,
+          transactionId: transaction.id,
+          amount,
+          balanceBefore,
+          balanceAfter,
+          note,
+          reference,
+          idempotencyKey,
+        });
+
+        const response = {
+          success: true,
+          transactionId: transaction.id,
+          type,
+          amount: amount.toString(),
+          balanceBefore: balanceBefore.toString(),
+          balanceAfter: balanceAfter.toString(),
+          createdAt:
+            transaction.createdAt.toISOString(),
+        };
+
+        await this.saveIdempotency(
+          tx,
+          adminId,
+          scope,
+          idempotencyKey,
+          requestHash,
+          response,
+        );
+
+        return response;
+      },
+      {
+        maxWait: 10000,
+        timeout: 20000,
+      },
+    );
+  }
+
+  async createExpense(
+    adminId: string,
+    input: CompanyAccountOperationInput,
+  ) {
+    return this.executeBalanceOperation(
+      adminId,
+      input,
+      CompanyAccountTransactionType.EXPENSE,
+    );
+  }
+
+  async adjustCredit(
+    adminId: string,
+    input: CompanyAccountOperationInput,
+  ) {
+    return this.executeBalanceOperation(
+      adminId,
+      input,
+      CompanyAccountTransactionType.ADJUSTMENT_CREDIT,
+    );
+  }
+
+  async adjustDebit(
+    adminId: string,
+    input: CompanyAccountOperationInput,
+  ) {
+    return this.executeBalanceOperation(
+      adminId,
+      input,
+      CompanyAccountTransactionType.ADJUSTMENT_DEBIT,
+    );
+  }
+
+  async collectCommission(
+    adminId: string,
+    ledgerId: string,
+    input: CompanyAccountOperationInput,
+  ) {
+    if (
+      typeof ledgerId !== 'string' ||
+      ledgerId.trim().length === 0 ||
+      ledgerId.length > 128
+    ) {
+      throw new BadRequestException(
+        'معرّف قيد العمولة غير صالح',
+      );
+    }
+
+    const normalizedLedgerId = ledgerId.trim();
+
+    await this.ensureAccount();
+
+    const {
+      amount,
+      note,
+      reference,
+      idempotencyKey,
+    } = this.validateOperationInput(input);
+
+    const scope =
+      'COMPANY_ACCOUNT_COMMISSION_COLLECTION';
+
+    const requestHash = this.createRequestHash({
+      type:
+        CompanyAccountTransactionType.COMMISSION_COLLECTION,
+      ledgerId: normalizedLedgerId,
+      amount: amount.toFixed(2),
+      note,
+      reference,
+    });
+
+    const transactionIdempotencyKey =
+      this.createTransactionIdempotencyKey(
+        adminId,
+        scope,
+        idempotencyKey,
+      );
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        await this.lockAndVerifyAdmin(
+          tx,
+          adminId,
+        );
+
+        const account = await this.lockAccount(tx);
+
+        const existing =
+          await this.checkIdempotency(
+            tx,
+            adminId,
+            scope,
+            idempotencyKey,
+            requestHash,
+          );
+
+        if (existing) {
+          return existing;
+        }
+
+        const lockedLedger =
+          await tx.$queryRaw<Array<{ id: string }>>(
+            Prisma.sql`
+              SELECT "id"
+              FROM "CommissionLedger"
+              WHERE "id" = ${normalizedLedgerId}
+              FOR UPDATE
+            `,
+          );
+
+        if (lockedLedger.length !== 1) {
+          throw new NotFoundException(
+            'قيد العمولة غير موجود',
+          );
+        }
+
+        const ledger =
+          await tx.commissionLedger.findUnique({
+            where: {
+              id: normalizedLedgerId,
+            },
+            select: {
+              id: true,
+              type: true,
+              amount: true,
+              rideId: true,
+            },
+          });
+
+        if (!ledger) {
+          throw new NotFoundException(
+            'قيد العمولة غير موجود',
+          );
+        }
+
+        if (
+          ledger.type !==
+          CommissionLedgerType.COMMISSION_CHARGED
+        ) {
+          throw new BadRequestException(
+            'لا يمكن تحصيل هذا النوع من قيود العمولات',
+          );
+        }
+
+        const commissionAmount =
+          new Prisma.Decimal(ledger.amount);
+
+        if (
+          !commissionAmount.greaterThan(0) ||
+          !amount.equals(commissionAmount)
+        ) {
+          throw new BadRequestException(
+            'مبلغ التحصيل يجب أن يساوي مبلغ قيد العمولة بالكامل',
+          );
+        }
+
+        const alreadyCollected =
+          await tx.companyAccountTransaction.findUnique({
+            where: {
+              sourceCommissionLedgerId:
+                normalizedLedgerId,
+            },
+            select: {
+              id: true,
+            },
+          });
+
+        if (alreadyCollected) {
+          throw new ConflictException(
+            'تم تسجيل تحصيل هذه العمولة مسبقاً',
+          );
+        }
+
+        const balanceBefore =
+          new Prisma.Decimal(
+            account.currentBalance,
+          );
+
+        const balanceAfter =
+          balanceBefore.add(amount);
+
+        const transaction =
+          await this.createAccountTransaction(
+            tx,
+            {
+              type:
+                CompanyAccountTransactionType.COMMISSION_COLLECTION,
+              amount,
+              balanceAfter,
+              reference,
+              note,
+              adminId,
+              idempotencyKey:
+                transactionIdempotencyKey,
+              sourceCommissionLedgerId:
+                normalizedLedgerId,
+            },
+          );
+
+        await this.createAuditLog(tx, {
+          adminId,
+          action:
+            'COMPANY_ACCOUNT_COMMISSION_COLLECTION',
+          transactionId: transaction.id,
+          amount,
+          balanceBefore,
+          balanceAfter,
+          note,
+          reference,
+          idempotencyKey,
+          sourceCommissionLedgerId:
+            normalizedLedgerId,
+        });
+
+        const response = {
+          success: true,
+          transactionId: transaction.id,
+          type:
+            CompanyAccountTransactionType.COMMISSION_COLLECTION,
+          commissionLedgerId: normalizedLedgerId,
+          rideId: ledger.rideId,
+          amount: amount.toString(),
+          balanceBefore: balanceBefore.toString(),
+          balanceAfter: balanceAfter.toString(),
+          createdAt:
+            transaction.createdAt.toISOString(),
+        };
+
+        await this.saveIdempotency(
+          tx,
+          adminId,
+          scope,
+          idempotencyKey,
+          requestHash,
+          response,
+        );
+
+        return response;
+      },
+      {
+        maxWait: 10000,
+        timeout: 20000,
+      },
+    );
   }
 }
