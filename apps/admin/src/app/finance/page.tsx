@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -294,7 +293,13 @@ export default function FinancePage() {
   useEffect(() => {
     if (!user) return;
 
-    void loadData();
+    const timer = window.setTimeout(() => {
+      void loadData();
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
   }, [user, loadData]);
 
   useEffect(() => {
