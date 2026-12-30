@@ -27,8 +27,17 @@ export interface RiderPromotionRideSettlementResult {
 
 const ZERO = new Prisma.Decimal(0);
 
-function decimal(value: Prisma.Decimal | string | number): Prisma.Decimal {
+function decimal(
+  value: Prisma.Decimal | string | number,
+): Prisma.Decimal {
   return new Prisma.Decimal(value);
+}
+
+function minDecimal(
+  first: Prisma.Decimal,
+  second: Prisma.Decimal,
+): Prisma.Decimal {
+  return first.lessThan(second) ? first : second;
 }
 
 /**
@@ -36,9 +45,11 @@ function decimal(value: Prisma.Decimal | string | number): Prisma.Decimal {
  *
  * - لا يغيّر السعر الأصلي المحفوظ للرحلة.
  * - لا يغيّر أساس احتساب العمولة.
- * - يخصم الرصيد الترويجي من محفظة الراكب الترويجية فقط.
+ * - يخصم الرصيد الترويجي من محفظة الراكب فقط.
  * - يضيف قيمة الدعم إلى محفظة السائق بقيد مستقل.
  * - يسجل استهلاك كل مكافأة على حدة.
+ * - يحدث ميزانية الحملة عند استخدام الرصيد.
+ * - يمنع تجاوز الميزانية المعتمدة.
  * - جميع العمليات تتم داخل معاملة إكمال الرحلة نفسها.
  */
 export async function settleRiderPromotionRidePayment(
@@ -84,7 +95,7 @@ export async function settleRiderPromotionRidePayment(
     );
   }
 
-  const promotionalAmount = Prisma.Decimal.min(
+  const promotionalAmount = minDecimal(
     promotionalBalance,
     input.finalFare,
   );
@@ -117,7 +128,8 @@ export async function settleRiderPromotionRidePayment(
     };
   }
 
-  // قراءة المكافآت الفعالة حسب الأقدمية لاستهلاكها بالترتيب.
+  // قراءة المكافآت الفعالة حسب الأقدمية.
+  // نقرأ ميزانية كل حملة للتحقق من عدم تجاوزها.
   const rewards = await tx.riderPromotionReward.findMany({
     where: {
       riderId: input.riderId,
@@ -148,6 +160,11 @@ export async function settleRiderPromotionRidePayment(
       id: true,
       campaignId: true,
       remainingAmount: true,
+      campaign: {
+        select: {
+          budgetAmount: true,
+        },
+      },
     },
   });
 
@@ -157,7 +174,7 @@ export async function settleRiderPromotionRidePayment(
     ZERO,
   );
 
-  // لا نسمح بخصم رصيد إجمالي لا يقابله رصيد مكافآت مسجل.
+  // لا نسمح بخصم رصيد لا تقابله مكافآت مسجلة.
   if (availableRewardBalance.lessThan(promotionalAmount)) {
     throw new ConflictException(
       'رصيد المحفظة الترويجية لا يتطابق مع أرصدة المكافآت المسجلة. أوقفت التسوية لحماية الأرصدة.',
@@ -170,19 +187,23 @@ export async function settleRiderPromotionRidePayment(
   const allocations: Array<{
     rewardId: string;
     campaignId: string;
+    campaignBudgetAmount: Prisma.Decimal;
     amount: Prisma.Decimal;
     remainingAmount: Prisma.Decimal;
     balanceAfter: Prisma.Decimal;
   }> = [];
 
+  // توزيع الخصم على المكافآت من الأقدم إلى الأحدث.
   for (const reward of rewards) {
     if (!remainingToUse.greaterThan(ZERO)) {
       break;
     }
 
-    const rewardBalance = decimal(reward.remainingAmount);
+    const rewardBalance = decimal(
+      reward.remainingAmount,
+    );
 
-    const allocation = Prisma.Decimal.min(
+    const allocation = minDecimal(
       rewardBalance,
       remainingToUse,
     );
@@ -202,6 +223,9 @@ export async function settleRiderPromotionRidePayment(
     allocations.push({
       rewardId: reward.id,
       campaignId: reward.campaignId,
+      campaignBudgetAmount: decimal(
+        reward.campaign.budgetAmount,
+      ),
       amount: allocation,
       remainingAmount: remainingRewardBalance,
       balanceAfter: aggregateBalanceAfter,
@@ -216,7 +240,7 @@ export async function settleRiderPromotionRidePayment(
     );
   }
 
-  // خصم إجمالي الرصيد الترويجي من حساب الراكب بصورة ذرية.
+  // خصم إجمالي الرصيد الترويجي من حساب الراكب.
   const riderDebit = await tx.user.updateMany({
     where: {
       id: input.riderId,
@@ -237,7 +261,7 @@ export async function settleRiderPromotionRidePayment(
     );
   }
 
-  // تحديث المكافآت وتسجيل حركة مستقلة لكل مكافأة مستخدمة.
+  // تحديث المكافآت وتسجيل حركاتها وتحديث ميزانياتها.
   for (const allocation of allocations) {
     const rewardUpdate =
       await tx.riderPromotionReward.updateMany({
@@ -260,6 +284,31 @@ export async function settleRiderPromotionRidePayment(
     if (rewardUpdate.count !== 1) {
       throw new ConflictException(
         'تغير رصيد إحدى المكافآت أثناء التسوية.',
+      );
+    }
+
+    // زيادة المصروف الفعلي للحملة بصورة ذرية.
+    // الشرط يمنع تجاوز الميزانية حتى عند وجود عمليات متزامنة.
+    const campaignSpend =
+      await tx.riderPromotionCampaign.updateMany({
+        where: {
+          id: allocation.campaignId,
+          spentAmount: {
+            lte: allocation.campaignBudgetAmount.sub(
+              allocation.amount,
+            ),
+          },
+        },
+        data: {
+          spentAmount: {
+            increment: allocation.amount,
+          },
+        },
+      });
+
+    if (campaignSpend.count !== 1) {
+      throw new ConflictException(
+        'ميزانية حملة العرض لا تكفي لتغطية هذه المكافأة. أوقفت التسوية لحماية الميزانية.',
       );
     }
 
@@ -328,7 +377,7 @@ export async function settleRiderPromotionRidePayment(
       },
     });
 
-  // ربط تكلفة كل مكافأة بحركة دعم السائق نفسها.
+  // ربط تكاليف المكافآت بحركة دعم السائق.
   for (const allocation of allocations) {
     await tx.riderPromotionCost.update({
       where: {
