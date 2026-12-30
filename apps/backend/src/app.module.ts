@@ -1,7 +1,10 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import {
+  ThrottlerGuard,
+  ThrottlerModule,
+} from '@nestjs/throttler';
 
 import { PrismaModule } from './prisma/prisma.module';
 import { HealthController } from './health.controller';
@@ -17,6 +20,7 @@ import { SupportModule } from './support/support.module';
 import { AdminOperationsModule } from './admin-operations/admin-operations.module';
 import { AdminVehiclesModule } from './admin-vehicles/admin-vehicles.module';
 import { AdminRatingsModule } from './admin-ratings/admin-ratings.module';
+import { AdminReportsModule } from './admin-reports/admin-reports.module';
 
 @Module({
   imports: [
@@ -24,7 +28,12 @@ import { AdminRatingsModule } from './admin-ratings/admin-ratings.module';
       isGlobal: true,
       envFilePath: ['.env', '../../.env'],
     }),
-    ThrottlerModule.forRoot([{ ttl: 60000, limit: 60 }]),
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: 60,
+      },
+    ]),
     PrismaModule,
     AuthModule,
     DriverApplicationsModule,
@@ -38,8 +47,14 @@ import { AdminRatingsModule } from './admin-ratings/admin-ratings.module';
     AdminOperationsModule,
     AdminVehiclesModule,
     AdminRatingsModule,
+    AdminReportsModule,
   ],
   controllers: [HealthController],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+  ],
 })
 export class AppModule {}
