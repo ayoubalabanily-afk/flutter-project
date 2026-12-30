@@ -87,6 +87,8 @@ enum WalletTxType {
   COMMISSION
   ADJUSTMENT
   REFUND
+  PROMOTIONAL_SUPPORT
+  INCENTIVE_REWARD
 }
 
 enum RiderWalletTxType {
@@ -170,6 +172,62 @@ enum SupportMessageAuthorType {
   ADMIN
 }
 
+// ───────────── عروض الركاب ─────────────
+
+enum RiderPromotionStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+enum RiderPromotionType {
+  FIRST_RIDE
+  RIDE_MILESTONE
+  REFERRAL
+  PROMO_CODE
+  SEASONAL
+}
+
+enum RiderPromotionRewardStatus {
+  ACTIVE
+  EXHAUSTED
+  EXPIRED
+  REVOKED
+}
+
+enum RiderPromotionWalletTxType {
+  REWARD_CREDIT
+  RIDE_DEBIT
+  EXPIRY
+  REVERSAL
+}
+
+// ───────────── حوافز السائقين ─────────────
+
+enum DriverIncentiveStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+enum DriverIncentiveType {
+  NEW_DRIVER
+  RIDE_MILESTONE
+  PEAK_HOURS
+  PERFORMANCE
+  REFERRAL
+}
+
+enum DriverIncentiveRewardStatus {
+  PENDING
+  PAID
+  REVOKED
+}
+
 // ───────────── المستخدمون ─────────────
 
 model User {
@@ -188,8 +246,11 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  // رصيد محفظة الراكب، مستقل تماماً عن محفظة السائق.
+  // المحفظة النقدية للراكب.
   walletBalance Decimal @default(0) @db.Decimal(12, 2)
+
+  // المحفظة الترويجية منفصلة عن المحفظة النقدية.
+  promotionalWalletBalance Decimal @default(0) @db.Decimal(12, 2)
 
   driverProfile DriverProfile?
 
@@ -200,11 +261,14 @@ model User {
 
   ridesAsRider Ride[] @relation("RiderRides")
 
-  // حركات محفظة الراكب بصفته صاحب المحفظة.
   riderWalletTransactions RiderWalletTransaction[] @relation("RiderWalletOwner")
 
-  // حركات محفظة الراكب التي نفذها هذا المستخدم بصفته مديراً.
   administeredRiderWalletTransactions RiderWalletTransaction[] @relation("RiderWalletAdmin")
+
+  // علاقات عروض الركاب.
+  riderPromotionRewards           RiderPromotionReward[]
+  riderPromotionWalletTransactions RiderPromotionWalletTransaction[]
+  riderPromotionCosts             RiderPromotionCost[]
 
   ratingsGiven Rating[] @relation("RatingFrom")
   ratingsGot   Rating[] @relation("RatingTo")
@@ -213,7 +277,7 @@ model User {
   reviewedVehicleChangeRequests VehicleChangeRequest[]     @relation("VehicleChangeReviewer")
 
   supportTickets         SupportTicket[]  @relation("SupportTicketRequester")
-  assignedSupportTickets SupportTicket[]  @relation("SupportTicketAssignee")
+  assignedSupportTickets SupportTicket[] @relation("SupportTicketAssignee")
   supportMessages        SupportMessage[] @relation("SupportMessageSender")
 
   @@index([status])
@@ -309,6 +373,10 @@ model DriverProfile {
   walletTx               WalletTransaction[]
   commissionReservations CommissionReservation[]
   commissionLedger       CommissionLedger[]
+
+  // علاقات حوافز السائقين ودعم العروض.
+  incentiveRewards DriverIncentiveReward[]
+  promotionCosts   RiderPromotionCost[]
 
   @@index([status, isOnline])
   @@index([location], type: Gist)
@@ -443,7 +511,6 @@ model Ride {
   estimatedDistanceKm      Float
   estimatedDurationMin     Float?
   estimatedFare            Decimal       @db.Decimal(10, 2)
-  // نسخة ثابتة من قواعد التسعير وقت إنشاء الرحلة
   appliedPricePerKm        Decimal?      @db.Decimal(8, 2)
   appliedMinimumFare       Decimal?      @db.Decimal(8, 2)
   appliedCommissionPercent Decimal?      @db.Decimal(5, 2)
@@ -470,8 +537,11 @@ model Ride {
   trail                 RideTrackPoint[]
   supportTickets        SupportTicket[]
 
-  // سجل حركات محفظة الراكب المرتبطة بالرحلة.
   riderWalletTransactions RiderWalletTransaction[]
+
+  // دفتر الرصيد الترويجي وتكاليف دعم الرحلات.
+  promotionWalletTransactions RiderPromotionWalletTransaction[]
+  promotionCosts              RiderPromotionCost[]
 
   @@index([riderId, status])
   @@index([driverId, status])
@@ -558,7 +628,6 @@ model PricingRule {
 // ───────────── إعدادات المنصة المالية ─────────────
 
 model PlatformFinancialSettings {
-  // سجل إعدادات مالي واحد للمنصة، يُنشأ عند ضبط الإدارة للإعدادات.
   id                String   @id @default("global")
   driverCreditLimit Decimal? @db.Decimal(12, 2)
   updatedAt         DateTime @updatedAt
@@ -591,13 +660,14 @@ model WalletTransaction {
 
   driver DriverProfile @relation(fields: [driverId], references: [id])
 
-  // يمنع تكرار قيد العمولة للرحلة نفسها.
-  // يسمح بتعدد أنواع المعاملات الأخرى وبمعاملات لا ترتبط برحلة.
+  // تكلفة دعم الرصيد الترويجي المرتبطة بحركة المحفظة.
+  promotionCosts RiderPromotionCost[]
+
   @@unique([rideId, type])
   @@index([driverId, createdAt])
 }
 
-// ───────────── محفظة الراكب المستقلة ─────────────
+// ───────────── محفظة الراكب النقدية ─────────────
 
 model RiderWalletTransaction {
   id             String            @id @default(uuid())
@@ -620,10 +690,155 @@ model RiderWalletTransaction {
   @@index([rideId])
   @@index([type, createdAt])
   @@index([createdBy, createdAt])
+}
 
-  // ملاحظة:
-  // فهرسا idempotencyKey وride_payment_unique جزئيان (Partial Unique Indexes).
-  // تم إنشاؤهما مباشرة في migration.sql لأن Prisma Schema لا يعبّر عن شرط WHERE فيهما.
+// ───────────── دفتر عروض الركاب ─────────────
+
+model RiderPromotionCampaign {
+  id                 String             @id @default(uuid())
+  name               String
+  description        String?
+  type               RiderPromotionType
+  status             RiderPromotionStatus @default(DRAFT)
+  rewardAmount       Decimal            @db.Decimal(12, 2)
+  requiredRideCount  Int?
+  rewardExpiryDays   Int?
+  budgetAmount       Decimal            @db.Decimal(12, 2)
+  spentAmount        Decimal            @default(0) @db.Decimal(12, 2)
+  maxRewards         Int?
+  perUserLimit       Int                @default(1)
+  promoCode          String?            @unique
+  conditions         Json?
+  startsAt           DateTime?
+  endsAt             DateTime?
+  createdBy          String?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  rewards RiderPromotionReward[]
+  walletTransactions RiderPromotionWalletTransaction[]
+  costs RiderPromotionCost[]
+
+  @@index([status, startsAt, endsAt])
+  @@index([type, createdAt])
+}
+
+model RiderPromotionReward {
+  id              String                     @id @default(uuid())
+  campaignId      String
+  riderId         String
+  amount          Decimal                    @db.Decimal(12, 2)
+  remainingAmount Decimal                    @db.Decimal(12, 2)
+  status          RiderPromotionRewardStatus @default(ACTIVE)
+  idempotencyKey  String                     @unique
+  expiresAt       DateTime?
+  createdAt       DateTime                   @default(now())
+  updatedAt       DateTime                   @updatedAt
+
+  campaign RiderPromotionCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  rider    User                   @relation(fields: [riderId], references: [id], onDelete: Restrict)
+
+  walletTransactions RiderPromotionWalletTransaction[]
+  costs              RiderPromotionCost[]
+
+  @@index([riderId, status, expiresAt])
+  @@index([campaignId, createdAt])
+}
+
+model RiderPromotionWalletTransaction {
+  id             String                    @id @default(uuid())
+  riderId        String
+  type           RiderPromotionWalletTxType
+  amount         Decimal                   @db.Decimal(12, 2)
+  balanceAfter   Decimal                   @db.Decimal(12, 2)
+  rideId         String?
+  campaignId     String?
+  rewardId       String?
+  idempotencyKey String                    @unique
+  note           String?
+  createdAt      DateTime                  @default(now())
+
+  rider    User                    @relation(fields: [riderId], references: [id], onDelete: Restrict)
+  ride     Ride?                   @relation(fields: [rideId], references: [id], onDelete: Restrict)
+  campaign RiderPromotionCampaign? @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  reward   RiderPromotionReward?   @relation(fields: [rewardId], references: [id], onDelete: Restrict)
+
+  @@index([riderId, createdAt])
+  @@index([rideId])
+  @@index([campaignId, createdAt])
+}
+
+model RiderPromotionCost {
+  id                          String   @id @default(uuid())
+  campaignId                  String
+  rewardId                    String
+  riderId                     String
+  driverId                    String
+  rideId                      String
+  supportWalletTransactionId  String?
+  amount                      Decimal  @db.Decimal(12, 2)
+  idempotencyKey              String   @unique
+  createdAt                   DateTime @default(now())
+
+  campaign RiderPromotionCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  reward   RiderPromotionReward   @relation(fields: [rewardId], references: [id], onDelete: Restrict)
+  rider    User                   @relation(fields: [riderId], references: [id], onDelete: Restrict)
+  driver   DriverProfile          @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  ride     Ride                   @relation(fields: [rideId], references: [id], onDelete: Restrict)
+
+  supportWalletTransaction WalletTransaction? @relation(fields: [supportWalletTransactionId], references: [id], onDelete: Restrict)
+
+  @@unique([rideId, rewardId])
+  @@index([campaignId, createdAt])
+  @@index([driverId, createdAt])
+  @@index([riderId, createdAt])
+  @@index([rideId])
+}
+
+// ───────────── دفتر حوافز السائقين ─────────────
+
+model DriverIncentiveCampaign {
+  id                String              @id @default(uuid())
+  name              String
+  description       String?
+  type              DriverIncentiveType
+  status            DriverIncentiveStatus @default(DRAFT)
+  rewardAmount      Decimal             @db.Decimal(12, 2)
+  requiredRideCount Int?
+  budgetAmount      Decimal             @db.Decimal(12, 2)
+  spentAmount       Decimal             @default(0) @db.Decimal(12, 2)
+  maxRewards        Int?
+  conditions        Json?
+  startsAt          DateTime?
+  endsAt            DateTime?
+  createdBy         String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  rewards DriverIncentiveReward[]
+
+  @@index([status, startsAt, endsAt])
+  @@index([type, createdAt])
+}
+
+model DriverIncentiveReward {
+  id                  String                       @id @default(uuid())
+  campaignId          String
+  driverId            String
+  amount              Decimal                      @db.Decimal(12, 2)
+  status              DriverIncentiveRewardStatus  @default(PENDING)
+  qualifyingRideCount Int                          @default(0)
+  idempotencyKey      String                       @unique
+  earnedAt            DateTime                     @default(now())
+  paidAt              DateTime?
+  createdAt           DateTime                     @default(now())
+  updatedAt           DateTime                     @updatedAt
+
+  campaign DriverIncentiveCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  driver   DriverProfile           @relation(fields: [driverId], references: [id], onDelete: Restrict)
+
+  @@index([driverId, status, createdAt])
+  @@index([campaignId, status, createdAt])
 }
 
 // ───────────── التقييمات والتدقيق ─────────────
@@ -743,7 +958,6 @@ model IdempotencyRecord {
 // ───────────── حساب إدارة مشوار ─────────────
 
 model CompanyAccount {
-  // حساب واحد ثابت للمنصة، ومعرّفه التشغيلي: mishwar
   id             String   @id @default("mishwar")
   name           String   @default("حساب إدارة مشوار")
   currency       String   @default("LYD")
