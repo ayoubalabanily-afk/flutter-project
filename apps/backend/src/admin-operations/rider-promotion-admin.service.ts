@@ -373,6 +373,11 @@ export class RiderPromotionAdminService {
       endsAt,
     );
 
+    // إصلاح الخطأ: تحويل null إلى Prisma.DbNull.
+    const conditions = this.validateConditions(
+      input.conditions,
+    );
+
     return {
       name,
       description: this.validateDescription(
@@ -386,11 +391,10 @@ export class RiderPromotionAdminService {
       maxRewards: maxRewards ?? null,
       perUserLimit: perUserLimit ?? 1,
       promoCode: promoCode ?? null,
-      conditions: this.validateConditions(
-        input.conditions,
-      ) === null
-        ? Prisma.DbNull
-        : this.validateConditions(input.conditions),
+      conditions:
+        conditions === null
+          ? Prisma.DbNull
+          : conditions,
       startsAt: startsAt ?? null,
       endsAt: endsAt ?? null,
       createdBy: adminId,
