@@ -21,6 +21,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateRideDto } from './dto/create-ride.dto';
 import { PricingService } from './pricing.service';
 import { RouteDistanceService } from './route-distance.service';
+import { settleRiderPromotionRidePayment } from './rider-promotion-settlement';
 import { settleRiderWalletRidePayment } from './rider-wallet-settlement';
 
 const ACTIVE_RIDE_STATUSES: RideStatus[] = [
@@ -1192,22 +1193,41 @@ export class RidesService {
         });
       }
 
-      // الدفع من المحفظة يُخصم داخل المعاملة نفسها مع إكمال الرحلة.
-      // الدفع النقدي يحتفظ بإقرار السائق الحالي دون أي تغيير في السياسة.
-      if (ride.paymentMethod === PaymentMethod.WALLET) {
+      // تسوية الرصيد الترويجي بعد خصم العمولة.
+      // العمولة تبقى محسوبة على الأجرة الأصلية كاملة.
+      const promotionSettlement =
+        await settleRiderPromotionRidePayment(tx, {
+          riderId: ride.riderId,
+          driverId: driver.id,
+          rideId,
+          finalFare,
+          occurredAt: now,
+        });
+
+      const riderPayableAmount =
+        promotionSettlement.riderPayableAmount;
+
+      // خصم المتبقي فقط من المحفظة النقدية للراكب.
+      // إذا غطى الرصيد الترويجي كامل الأجرة فلا ننشئ خصماً نقدياً صفرياً.
+      if (
+        ride.paymentMethod === PaymentMethod.WALLET &&
+        riderPayableAmount.greaterThan(0)
+      ) {
         await settleRiderWalletRidePayment(tx, {
           riderId: ride.riderId,
           rideId,
           driverUserId,
-          amount: finalFare,
+          amount: riderPayableAmount,
           occurredAt: now,
         });
       }
 
+      // المبلغ المسجل في Payment هو ما دفعه الراكب فعلياً،
+      // وليس الأجرة الأصلية قبل استخدام الرصيد الترويجي.
       const payment = await tx.payment.create({
         data: {
           rideId,
-          amount: finalFare,
+          amount: riderPayableAmount,
           method: ride.paymentMethod,
           status: PaymentStatus.PAID,
           paidAt: now,
@@ -1219,7 +1239,10 @@ export class RidesService {
           rideId,
           driverProfileId: driver.id,
           driverUserId,
-          amount: finalFare.toString(),
+          amount: riderPayableAmount.toString(),
+          originalFare: finalFare.toString(),
+          promotionalAmount:
+            promotionSettlement.promotionalAmount.toString(),
           method: PaymentMethod.CASH,
           confirmedAt: now.toISOString(),
         };
@@ -1245,6 +1268,9 @@ export class RidesService {
           driverId: driver.id,
           status: RideStatus.COMPLETED,
           finalFare: finalFare.toString(),
+          promotionalAmount:
+            promotionSettlement.promotionalAmount.toString(),
+          riderPayableAmount: riderPayableAmount.toString(),
           commissionAmount: commissionAmount.toString(),
           driverEarning: driverEarning.toString(),
           paymentMethod: ride.paymentMethod,
