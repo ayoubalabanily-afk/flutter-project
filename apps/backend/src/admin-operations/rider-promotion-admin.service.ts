@@ -28,8 +28,8 @@ export interface CreateRiderPromotionInput {
   perUserLimit?: number;
   promoCode?: string;
   conditions?: Prisma.InputJsonValue | null;
-  startsAt?: Date | null;
-  endsAt?: Date | null;
+  startsAt?: Date | string | null;
+  endsAt?: Date | string | null;
 }
 
 export interface UpdateRiderPromotionInput {
@@ -44,8 +44,8 @@ export interface UpdateRiderPromotionInput {
   perUserLimit?: number;
   promoCode?: string | null;
   conditions?: Prisma.InputJsonValue | null;
-  startsAt?: Date | null;
-  endsAt?: Date | null;
+  startsAt?: Date | string | null;
+  endsAt?: Date | string | null;
 }
 
 export interface ListRiderPromotionsInput {
@@ -196,23 +196,36 @@ export class RiderPromotionAdminService {
   }
 
   private validateDate(
-    value: Date | null | undefined,
+    value: Date | string | null | undefined,
     fieldName: string,
-  ) {
+  ): Date | null | undefined {
     if (value === undefined || value === null) {
       return value;
     }
 
     if (
-      !(value instanceof Date) ||
-      Number.isNaN(value.getTime())
+      typeof value !== 'string' &&
+      !(value instanceof Date)
     ) {
       throw new BadRequestException(
         `تاريخ ${fieldName} غير صالح`,
       );
     }
 
-    return value;
+    const parsed =
+      value instanceof Date
+        ? value
+        : value.trim()
+          ? new Date(value)
+          : new Date(Number.NaN);
+
+    if (Number.isNaN(parsed.getTime())) {
+      throw new BadRequestException(
+        `تاريخ ${fieldName} غير صالح`,
+      );
+    }
+
+    return parsed;
   }
 
   private validateType(value: RiderPromotionType) {
@@ -373,7 +386,6 @@ export class RiderPromotionAdminService {
       endsAt,
     );
 
-    // إصلاح الخطأ: تحويل null إلى Prisma.DbNull.
     const conditions = this.validateConditions(
       input.conditions,
     );
@@ -763,13 +775,13 @@ export class RiderPromotionAdminService {
       }
 
       const nextStartsAt =
-        data.startsAt instanceof Date
-          ? data.startsAt
+        input.startsAt !== undefined
+          ? this.validateDate(input.startsAt, 'البداية') ?? null
           : current.startsAt;
 
       const nextEndsAt =
-        data.endsAt instanceof Date
-          ? data.endsAt
+        input.endsAt !== undefined
+          ? this.validateDate(input.endsAt, 'النهاية') ?? null
           : current.endsAt;
 
       this.validateCampaignDates(
