@@ -25,8 +25,8 @@ export interface CreateDriverIncentiveInput {
   budgetAmount: string | number;
   maxRewards?: number;
   conditions?: Prisma.InputJsonValue | null;
-  startsAt?: Date | null;
-  endsAt?: Date | null;
+  startsAt?: Date | string | null;
+  endsAt?: Date | string | null;
 }
 
 export interface UpdateDriverIncentiveInput {
@@ -38,8 +38,8 @@ export interface UpdateDriverIncentiveInput {
   budgetAmount?: string | number;
   maxRewards?: number | null;
   conditions?: Prisma.InputJsonValue | null;
-  startsAt?: Date | null;
-  endsAt?: Date | null;
+  startsAt?: Date | string | null;
+  endsAt?: Date | string | null;
 }
 
 export interface ListDriverIncentivesInput {
@@ -190,23 +190,38 @@ export class DriverIncentiveAdminService {
   }
 
   private validateDate(
-    value: Date | null | undefined,
+    value: Date | string | null | undefined,
     fieldName: string,
-  ) {
+  ): Date | null | undefined {
     if (value === undefined || value === null) {
       return value;
     }
 
-    if (
-      !(value instanceof Date) ||
-      Number.isNaN(value.getTime())
-    ) {
+    let date: Date;
+
+    if (value instanceof Date) {
+      date = value;
+    } else if (typeof value === 'string') {
+      if (value.trim().length === 0) {
+        throw new BadRequestException(
+          `تاريخ ${fieldName} غير صالح`,
+        );
+      }
+
+      date = new Date(value);
+    } else {
       throw new BadRequestException(
         `تاريخ ${fieldName} غير صالح`,
       );
     }
 
-    return value;
+    if (Number.isNaN(date.getTime())) {
+      throw new BadRequestException(
+        `تاريخ ${fieldName} غير صالح`,
+      );
+    }
+
+    return date;
   }
 
   private validateType(value: DriverIncentiveType) {
@@ -247,7 +262,7 @@ export class DriverIncentiveAdminService {
     if (
       startsAt &&
       endsAt &&
-      startsAt >= endsAt
+      startsAt.getTime() >= endsAt.getTime()
     ) {
       throw new BadRequestException(
         'تاريخ نهاية الحملة يجب أن يكون بعد تاريخ بدايتها',
@@ -684,12 +699,12 @@ export class DriverIncentiveAdminService {
       }
 
       const nextStartsAt =
-        data.startsAt instanceof Date
+        data.startsAt !== undefined
           ? data.startsAt
           : current.startsAt;
 
       const nextEndsAt =
-        data.endsAt instanceof Date
+        data.endsAt !== undefined
           ? data.endsAt
           : current.endsAt;
 
