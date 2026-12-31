@@ -291,24 +291,30 @@ export default function MarketingPage() {
 
   const typeLabels = audience === "riders" ? riderTypes : driverTypes;
 
+  const fetchCampaigns = useCallback(async () => {
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: "20",
+    });
+
+    if (search) params.set("search", search);
+    if (statusFilter) params.set("status", statusFilter);
+    if (typeFilter) params.set("type", typeFilter);
+
+    return apiRequest<{
+      items: Campaign[];
+      pagination: {
+        total: number;
+        totalPages: number;
+      };
+    }>(audience, `?${params.toString()}`);
+  }, [audience, page, search, statusFilter, typeFilter]);
+
   const loadCampaigns = useCallback(async () => {
+    setLoading(true);
+
     try {
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: "20",
-      });
-
-      if (search) params.set("search", search);
-      if (statusFilter) params.set("status", statusFilter);
-      if (typeFilter) params.set("type", typeFilter);
-
-      const result = await apiRequest<{
-        items: Campaign[];
-        pagination: {
-          total: number;
-          totalPages: number;
-        };
-      }>(audience, `?${params.toString()}`);
+      const result = await fetchCampaigns();
 
       setItems(result.items);
       setTotalItems(result.pagination.total);
@@ -324,7 +330,7 @@ export default function MarketingPage() {
     } finally {
       setLoading(false);
     }
-  }, [audience, page, search, statusFilter, typeFilter]);
+  }, [fetchCampaigns]);
 
   useEffect(() => {
     let active = true;
