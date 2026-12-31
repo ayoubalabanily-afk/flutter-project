@@ -59,6 +59,14 @@ interface CampaignForm {
   promoCode: string;
 }
 
+interface CampaignsResponse {
+  items: Campaign[];
+  pagination: {
+    total: number;
+    totalPages: number;
+  };
+}
+
 const navigation = [
   {
     title: "التشغيل",
@@ -123,6 +131,14 @@ const statusLabels: Record<Status, string> = {
   CANCELLED: "ملغاة",
 };
 
+const statusActionLabels: Record<Status, string> = {
+  DRAFT: "إرجاع إلى مسودة",
+  ACTIVE: "تفعيل",
+  PAUSED: "إيقاف مؤقت",
+  COMPLETED: "إنهاء",
+  CANCELLED: "إلغاء",
+};
+
 const currencyFormat = new Intl.NumberFormat("ar-LY", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
@@ -132,9 +148,7 @@ const numberFormat = new Intl.NumberFormat("ar-LY");
 
 function money(value: string | number | undefined): string {
   const amount = Number(value ?? 0);
-  return Number.isFinite(amount)
-    ? `${currencyFormat.format(amount)} د.ل`
-    : "—";
+  return Number.isFinite(amount) ? `${currencyFormat.format(amount)} د.ل` : "—";
 }
 
 function number(value: number | undefined): string {
@@ -143,10 +157,8 @@ function number(value: number | undefined): string {
 
 function formatDate(value?: string | null): string {
   if (!value) return "—";
-
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-
   return new Intl.DateTimeFormat("ar-LY", {
     dateStyle: "short",
     timeStyle: "short",
@@ -155,14 +167,11 @@ function formatDate(value?: string | null): string {
 
 function toDateInput(value?: string | null): string {
   if (!value) return "";
-
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
-
   return `${year}-${month}-${day}`;
 }
 
@@ -183,60 +192,29 @@ function emptyForm(audience: Audience): CampaignForm {
   };
 }
 
-function isAdminSession(
-  value: unknown,
-): value is { success: true; user: AdminUser } {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    !("success" in value) ||
-    !("user" in value)
-  ) {
+function isAdminSession(value: unknown): value is { success: true; user: AdminUser } {
+  if (typeof value !== "object" || value === null || !("success" in value) || !("user" in value)) {
     return false;
   }
-
-  const data = value as {
-    success?: unknown;
-    user?: unknown;
-  };
-
-  if (
-    data.success !== true ||
-    typeof data.user !== "object" ||
-    data.user === null
-  ) {
+  const data = value as { success?: unknown; user?: unknown };
+  if (data.success !== true || typeof data.user !== "object" || data.user === null) {
     return false;
   }
-
   const user = data.user as Record<string, unknown>;
-
-  return (
-    typeof user.id === "string" &&
-    typeof user.phone === "string" &&
-    user.role === "ADMIN"
-  );
+  return typeof user.id === "string" && typeof user.phone === "string" && user.role === "ADMIN";
 }
 
-async function apiRequest<T>(
-  audience: Audience,
-  path = "",
-  options: RequestInit = {},
-): Promise<T> {
-  const response = await fetch(
-    `/api/admin/marketing/${audience}${path}`,
-    {
-      ...options,
-      credentials: "same-origin",
-      cache: "no-store",
-      headers: {
-        Accept: "application/json",
-        ...(options.body
-          ? { "Content-Type": "application/json" }
-          : {}),
-        ...options.headers,
-      },
+async function apiRequest<T>(audience: Audience, path = "", options: RequestInit = {}): Promise<T> {
+  const response = await fetch(`/api/admin/marketing/${audience}${path}`, {
+    ...options,
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: {
+      Accept: "application/json",
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...options.headers,
     },
-  );
+  });
 
   const data: unknown = await response.json().catch(() => null);
 
@@ -248,7 +226,6 @@ async function apiRequest<T>(
       typeof data.message === "string"
         ? data.message
         : "تعذر تنفيذ العملية.";
-
     throw new Error(message);
   }
 
@@ -270,6 +247,7 @@ export default function MarketingPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [changingStatus, setChangingStatus] = useState(false);
+  const [detailsLoading, setDetailsLoading] = useState(false);
 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -287,50 +265,31 @@ export default function MarketingPage() {
   const [editing, setEditing] = useState<Campaign | null>(null);
   const [form, setForm] = useState<CampaignForm>(emptyForm("riders"));
 
-  const [detailsLoading, setDetailsLoading] = useState(false);
-
   const typeLabels = audience === "riders" ? riderTypes : driverTypes;
-
-  const fetchCampaigns = useCallback(async () => {
-    const params = new URLSearchParams({
-      page: String(page),
-      limit: "20",
-    });
-
-    if (search) params.set("search", search);
-    if (statusFilter) params.set("status", statusFilter);
-    if (typeFilter) params.set("type", typeFilter);
-
-    return apiRequest<{
-      items: Campaign[];
-      pagination: {
-        total: number;
-        totalPages: number;
-      };
-    }>(audience, `?${params.toString()}`);
-  }, [audience, page, search, statusFilter, typeFilter]);
 
   const loadCampaigns = useCallback(async () => {
     setLoading(true);
-
     try {
-      const result = await fetchCampaigns();
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: "20",
+      });
+      if (search) params.set("search", search);
+      if (statusFilter) params.set("status", statusFilter);
+      if (typeFilter) params.set("type", typeFilter);
 
+      const result = await apiRequest<CampaignsResponse>(audience, `?${params.toString()}`);
       setItems(result.items);
       setTotalItems(result.pagination.total);
       setTotalPages(Math.max(1, result.pagination.totalPages));
       setError("");
     } catch (exception) {
-      setError(
-        exception instanceof Error
-          ? exception.message
-          : "تعذر تحميل الحملات.",
-      );
+      setError(exception instanceof Error ? exception.message : "تعذر تحميل الحملات.");
       setItems([]);
     } finally {
       setLoading(false);
     }
-  }, [fetchCampaigns]);
+  }, [audience, page, search, statusFilter, typeFilter]);
 
   useEffect(() => {
     let active = true;
@@ -342,16 +301,13 @@ export default function MarketingPage() {
           credentials: "same-origin",
           cache: "no-store",
         });
-
         const data: unknown = await response.json().catch(() => null);
-
         if (!active) return;
 
         if (!response.ok || !isAdminSession(data)) {
           router.replace("/");
           return;
         }
-
         setUser(data.user);
       } catch {
         if (active) {
@@ -363,7 +319,6 @@ export default function MarketingPage() {
     }
 
     void verifySession();
-
     return () => {
       active = false;
     };
@@ -389,7 +344,6 @@ export default function MarketingPage() {
     }
 
     window.addEventListener("keydown", handleKeyDown);
-
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
@@ -399,17 +353,14 @@ export default function MarketingPage() {
   async function logout() {
     setLoggingOut(true);
     setError("");
-
     try {
       const response = await fetch("/api/auth/admin/logout", {
         method: "POST",
         credentials: "same-origin",
       });
-
       if (!response.ok) {
         throw new Error("تعذر تسجيل الخروج.");
       }
-
       router.replace("/");
     } catch {
       setError("تعذر تسجيل الخروج. حاول مرة أخرى.");
@@ -419,7 +370,6 @@ export default function MarketingPage() {
 
   function switchAudience(next: Audience) {
     if (next === audience) return;
-
     setAudience(next);
     setPage(1);
     setSearch("");
@@ -446,7 +396,7 @@ export default function MarketingPage() {
     setFormOpen(true);
   }
 
-  async function openEdit(campaign: Campaign) {
+  function openEdit(campaign: Campaign) {
     if (campaign.status !== "DRAFT" && campaign.status !== "PAUSED") {
       setError("يمكن تعديل الحملات وهي مسودة أو متوقفة مؤقتاً فقط.");
       return;
@@ -459,21 +409,14 @@ export default function MarketingPage() {
       type: campaign.type,
       rewardAmount: String(campaign.rewardAmount),
       budgetAmount: String(campaign.budgetAmount),
-      requiredRideCount: campaign.requiredRideCount
-        ? String(campaign.requiredRideCount)
-        : "",
-      maxRewards: campaign.maxRewards
-        ? String(campaign.maxRewards)
-        : "",
+      requiredRideCount: campaign.requiredRideCount ? String(campaign.requiredRideCount) : "",
+      maxRewards: campaign.maxRewards ? String(campaign.maxRewards) : "",
       startsAt: toDateInput(campaign.startsAt),
       endsAt: toDateInput(campaign.endsAt),
-      rewardExpiryDays: campaign.rewardExpiryDays
-        ? String(campaign.rewardExpiryDays)
-        : "",
+      rewardExpiryDays: campaign.rewardExpiryDays ? String(campaign.rewardExpiryDays) : "",
       perUserLimit: String(campaign.perUserLimit ?? 1),
       promoCode: campaign.promoCode ?? "",
     });
-
     setError("");
     setNotice("");
     setFormOpen(true);
@@ -483,33 +426,19 @@ export default function MarketingPage() {
     setSelected(campaign);
     setDetailsLoading(true);
     setError("");
-
     try {
-      const details = await apiRequest<Campaign>(
-        audience,
-        `/${encodeURIComponent(campaign.id)}`,
-      );
+      const details = await apiRequest<Campaign>(audience, `/${encodeURIComponent(campaign.id)}`);
       setSelected(details);
     } catch (exception) {
-      setError(
-        exception instanceof Error
-          ? exception.message
-          : "تعذر تحميل تفاصيل الحملة.",
-      );
+      setError(exception instanceof Error ? exception.message : "تعذر تحميل تفاصيل الحملة.");
       setSelected(null);
     } finally {
       setDetailsLoading(false);
     }
   }
 
-  function updateForm<K extends keyof CampaignForm>(
-    key: K,
-    value: CampaignForm[K],
-  ) {
-    setForm((current) => ({
-      ...current,
-      [key]: value,
-    }));
+  function updateForm<K extends keyof CampaignForm>(key: K, value: CampaignForm[K]) {
+    setForm((current) => ({ ...current, [key]: value }));
   }
 
   async function submitCampaign(event: React.FormEvent<HTMLFormElement>) {
@@ -523,12 +452,7 @@ export default function MarketingPage() {
     const reward = Number(form.rewardAmount);
     const budget = Number(form.budgetAmount);
 
-    if (
-      !Number.isFinite(reward) ||
-      reward <= 0 ||
-      !Number.isFinite(budget) ||
-      budget <= 0
-    ) {
+    if (!Number.isFinite(reward) || reward <= 0 || !Number.isFinite(budget) || budget <= 0) {
       setError("أدخل قيمة مكافأة وميزانية صحيحتين.");
       return;
     }
@@ -538,29 +462,17 @@ export default function MarketingPage() {
       return;
     }
 
-    if (
-      form.startsAt &&
-      form.endsAt &&
-      form.startsAt >= form.endsAt
-    ) {
+    if (form.startsAt && form.endsAt && form.startsAt >= form.endsAt) {
       setError("تاريخ نهاية الحملة يجب أن يكون بعد تاريخ بدايتها.");
       return;
     }
 
-    if (
-      form.type === "RIDE_MILESTONE" &&
-      (!form.requiredRideCount ||
-        Number(form.requiredRideCount) < 1)
-    ) {
+    if (form.type === "RIDE_MILESTONE" && (!form.requiredRideCount || Number(form.requiredRideCount) < 1)) {
       setError("حدد عدد الرحلات المطلوبة لهذه الحملة.");
       return;
     }
 
-    if (
-      audience === "riders" &&
-      form.type === "PROMO_CODE" &&
-      form.promoCode.trim().length < 3
-    ) {
+    if (audience === "riders" && form.type === "PROMO_CODE" && form.promoCode.trim().length < 3) {
       setError("أدخل كوداً ترويجياً صالحاً.");
       return;
     }
@@ -571,27 +483,17 @@ export default function MarketingPage() {
       type: form.type,
       rewardAmount: form.rewardAmount,
       budgetAmount: form.budgetAmount,
-      ...(form.requiredRideCount
-        ? { requiredRideCount: Number(form.requiredRideCount) }
-        : {}),
-      ...(form.maxRewards
-        ? { maxRewards: Number(form.maxRewards) }
-        : {}),
-      ...(form.startsAt
-        ? { startsAt: new Date(`${form.startsAt}T00:00:00`).toISOString() }
-        : { startsAt: null }),
-      ...(form.endsAt
-        ? { endsAt: new Date(`${form.endsAt}T23:59:59`).toISOString() }
-        : { endsAt: null }),
+      ...(form.requiredRideCount ? { requiredRideCount: Number(form.requiredRideCount) } : {}),
+      ...(form.maxRewards ? { maxRewards: Number(form.maxRewards) } : {}),
+      startsAt: form.startsAt ? new Date(`${form.startsAt}T00:00:00`).toISOString() : null,
+      endsAt: form.endsAt ? new Date(`${form.endsAt}T23:59:59`).toISOString() : null,
     };
 
     if (audience === "riders") {
       payload.perUserLimit = Number(form.perUserLimit || 1);
-
       if (form.rewardExpiryDays) {
         payload.rewardExpiryDays = Number(form.rewardExpiryDays);
       }
-
       payload.promoCode = form.promoCode.trim() || null;
     }
 
@@ -601,14 +503,10 @@ export default function MarketingPage() {
 
     try {
       if (editing) {
-        await apiRequest(
-          audience,
-          `/${encodeURIComponent(editing.id)}`,
-          {
-            method: "PATCH",
-            body: JSON.stringify(payload),
-          },
-        );
+        await apiRequest(audience, `/${encodeURIComponent(editing.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
         setNotice("تم تحديث الحملة بنجاح.");
       } else {
         await apiRequest(audience, "", {
@@ -622,33 +520,14 @@ export default function MarketingPage() {
       setEditing(null);
       await loadCampaigns();
     } catch (exception) {
-      setError(
-        exception instanceof Error
-          ? exception.message
-          : "تعذر حفظ الحملة.",
-      );
+      setError(exception instanceof Error ? exception.message : "تعذر حفظ الحملة.");
     } finally {
       setSaving(false);
     }
   }
 
-  async function changeStatus(
-    campaign: Campaign,
-    nextStatus: Status,
-  ) {
-    const actionLabels: Record<Status, string> = {
-      DRAFT: "إرجاع إلى مسودة",
-      ACTIVE: "تفعيل",
-      PAUSED: "إيقاف مؤقت",
-      COMPLETED: "إنهاء",
-      CANCELLED: "إلغاء",
-    };
-
-    if (
-      !window.confirm(
-        `هل تريد ${actionLabels[nextStatus]} الحملة «${campaign.name}»؟`,
-      )
-    ) {
+  async function changeStatus(campaign: Campaign, nextStatus: Status) {
+    if (!window.confirm(`هل تريد ${statusActionLabels[nextStatus]} الحملة «${campaign.name}»؟`)) {
       return;
     }
 
@@ -657,32 +536,21 @@ export default function MarketingPage() {
     setNotice("");
 
     try {
-      await apiRequest(
-        audience,
-        `/${encodeURIComponent(campaign.id)}/status`,
-        {
-          method: "POST",
-          body: JSON.stringify({ status: nextStatus }),
-        },
-      );
+      await apiRequest(audience, `/${encodeURIComponent(campaign.id)}/status`, {
+        method: "POST",
+        body: JSON.stringify({ status: nextStatus }),
+      });
 
       setNotice(`تم تغيير حالة الحملة إلى ${statusLabels[nextStatus]}.`);
 
       if (selected?.id === campaign.id) {
-        const details = await apiRequest<Campaign>(
-          audience,
-          `/${encodeURIComponent(campaign.id)}`,
-        );
+        const details = await apiRequest<Campaign>(audience, `/${encodeURIComponent(campaign.id)}`);
         setSelected(details);
       }
 
       await loadCampaigns();
     } catch (exception) {
-      setError(
-        exception instanceof Error
-          ? exception.message
-          : "تعذر تغيير حالة الحملة.",
-      );
+      setError(exception instanceof Error ? exception.message : "تعذر تغيير حالة الحملة.");
     } finally {
       setChangingStatus(false);
     }
@@ -692,18 +560,10 @@ export default function MarketingPage() {
     if (campaign.status === "DRAFT") {
       return (
         <>
-          <button
-            className="action-button success"
-            disabled={changingStatus}
-            onClick={() => void changeStatus(campaign, "ACTIVE")}
-          >
+          <button className="action-button success" disabled={changingStatus} onClick={() => void changeStatus(campaign, "ACTIVE")}>
             تفعيل
           </button>
-          <button
-            className="action-button danger"
-            disabled={changingStatus}
-            onClick={() => void changeStatus(campaign, "CANCELLED")}
-          >
+          <button className="action-button danger" disabled={changingStatus} onClick={() => void changeStatus(campaign, "CANCELLED")}>
             إلغاء
           </button>
         </>
@@ -713,25 +573,13 @@ export default function MarketingPage() {
     if (campaign.status === "ACTIVE") {
       return (
         <>
-          <button
-            className="action-button warning"
-            disabled={changingStatus}
-            onClick={() => void changeStatus(campaign, "PAUSED")}
-          >
+          <button className="action-button warning" disabled={changingStatus} onClick={() => void changeStatus(campaign, "PAUSED")}>
             إيقاف مؤقت
           </button>
-          <button
-            className="action-button neutral"
-            disabled={changingStatus}
-            onClick={() => void changeStatus(campaign, "COMPLETED")}
-          >
+          <button className="action-button neutral" disabled={changingStatus} onClick={() => void changeStatus(campaign, "COMPLETED")}>
             إنهاء
           </button>
-          <button
-            className="action-button danger"
-            disabled={changingStatus}
-            onClick={() => void changeStatus(campaign, "CANCELLED")}
-          >
+          <button className="action-button danger" disabled={changingStatus} onClick={() => void changeStatus(campaign, "CANCELLED")}>
             إلغاء
           </button>
         </>
@@ -741,25 +589,13 @@ export default function MarketingPage() {
     if (campaign.status === "PAUSED") {
       return (
         <>
-          <button
-            className="action-button success"
-            disabled={changingStatus}
-            onClick={() => void changeStatus(campaign, "ACTIVE")}
-          >
+          <button className="action-button success" disabled={changingStatus} onClick={() => void changeStatus(campaign, "ACTIVE")}>
             إعادة التفعيل
           </button>
-          <button
-            className="action-button neutral"
-            disabled={changingStatus}
-            onClick={() => void changeStatus(campaign, "COMPLETED")}
-          >
+          <button className="action-button neutral" disabled={changingStatus} onClick={() => void changeStatus(campaign, "COMPLETED")}>
             إنهاء
           </button>
-          <button
-            className="action-button danger"
-            disabled={changingStatus}
-            onClick={() => void changeStatus(campaign, "CANCELLED")}
-          >
+          <button className="action-button danger" disabled={changingStatus} onClick={() => void changeStatus(campaign, "CANCELLED")}>
             إلغاء
           </button>
         </>
@@ -787,28 +623,14 @@ export default function MarketingPage() {
     );
   }
 
-  const activeCount = items.filter(
-    (item) => item.status === "ACTIVE",
-  ).length;
-
-  const totalBudget = items.reduce(
-    (sum, item) => sum + Number(item.budgetAmount || 0),
-    0,
-  );
-
-  const totalSpent = items.reduce(
-    (sum, item) => sum + Number(item.spentAmount || 0),
-    0,
-  );
+  const activeCount = items.filter((item) => item.status === "ACTIVE").length;
+  const totalBudget = items.reduce((sum, item) => sum + Number(item.budgetAmount || 0), 0);
+  const totalSpent = items.reduce((sum, item) => sum + Number(item.spentAmount || 0), 0);
 
   return (
     <div className="marketing-shell">
       {menuOpen && (
-        <button
-          className="menu-backdrop visible"
-          aria-label="إغلاق القائمة"
-          onClick={() => setMenuOpen(false)}
-        />
+        <button className="menu-backdrop visible" aria-label="إغلاق القائمة" onClick={() => setMenuOpen(false)} />
       )}
 
       <aside className={`marketing-sidebar ${menuOpen ? "sidebar-open" : ""}`}>
@@ -817,12 +639,7 @@ export default function MarketingPage() {
             <span className="brand-mark">م</span>
             <span>MISHWAR</span>
           </a>
-
-          <button
-            className="sidebar-close"
-            onClick={() => setMenuOpen(false)}
-            aria-label="إغلاق القائمة"
-          >
+          <button className="sidebar-close" onClick={() => setMenuOpen(false)} aria-label="إغلاق القائمة">
             ×
           </button>
         </div>
@@ -831,14 +648,11 @@ export default function MarketingPage() {
           {navigation.map((section) => (
             <div className="navigation-section" key={section.title}>
               <div className="navigation-heading">{section.title}</div>
-
               {section.items.map((item) => (
                 <a
                   key={item.href}
                   href={item.href}
-                  className={`navigation-link ${
-                    item.href === "/marketing" ? "active" : ""
-                  }`}
+                  className={`navigation-link ${item.href === "/marketing" ? "active" : ""}`}
                 >
                   {item.label}
                 </a>
@@ -851,11 +665,7 @@ export default function MarketingPage() {
       <main className="marketing-main">
         <header className="marketing-topbar">
           <div className="topbar-leading">
-            <button
-              className="menu-toggle"
-              onClick={() => setMenuOpen(true)}
-              aria-label="فتح القائمة"
-            >
+            <button className="menu-toggle" onClick={() => setMenuOpen(true)} aria-label="فتح القائمة">
               <span />
               <span />
               <span />
@@ -874,15 +684,9 @@ export default function MarketingPage() {
 
           <div className="topbar-user">
             <span className="system-status connected">النظام الإداري</span>
-            <span className="admin-avatar">
-              {(user.fullName || "م").trim().charAt(0)}
-            </span>
+            <span className="admin-avatar">{(user.fullName || "م").trim().charAt(0)}</span>
             <span className="admin-name">{user.fullName || user.phone}</span>
-            <button
-              className="logout-button"
-              onClick={() => void logout()}
-              disabled={loggingOut}
-            >
+            <button className="logout-button" onClick={() => void logout()} disabled={loggingOut}>
               {loggingOut ? "جارٍ الخروج..." : "تسجيل الخروج"}
             </button>
           </div>
@@ -892,11 +696,8 @@ export default function MarketingPage() {
           <div>
             <div className="eyebrow">MARKETING & GROWTH</div>
             <h1>العروض والحوافز</h1>
-            <p>
-              إدارة الحملات الترويجية للركاب وحوافز السائقين بشكل مستقل.
-            </p>
+            <p>إدارة الحملات الترويجية للركاب وحوافز السائقين بشكل مستقل.</p>
           </div>
-
           <button className="primary-button" onClick={openCreate}>
             + إنشاء حملة جديدة
           </button>
@@ -945,17 +746,14 @@ export default function MarketingPage() {
             <span className="stat-label">عدد الحملات المعروضة</span>
             <strong className="stat-value">{number(totalItems)}</strong>
           </article>
-
           <article className="stat-card">
             <span className="stat-label">الحملات النشطة في الصفحة</span>
             <strong className="stat-value">{number(activeCount)}</strong>
           </article>
-
           <article className="stat-card">
             <span className="stat-label">ميزانية الحملات المعروضة</span>
             <strong className="stat-value money-value">{money(totalBudget)}</strong>
           </article>
-
           <article className="stat-card">
             <span className="stat-label">المبلغ المسجل كمصروف</span>
             <strong className="stat-value money-value">{money(totalSpent)}</strong>
@@ -965,23 +763,14 @@ export default function MarketingPage() {
         <section className="campaign-panel">
           <div className="panel-heading">
             <div>
-              <h2>
-                {audience === "riders"
-                  ? "حملات عروض الركاب"
-                  : "حملات حوافز السائقين"}
-              </h2>
+              <h2>{audience === "riders" ? "حملات عروض الركاب" : "حملات حوافز السائقين"}</h2>
               <p>
                 {audience === "riders"
                   ? "دفتر مستقل للعروض والرصيد الترويجي للركاب."
                   : "دفتر مستقل لمستحقات ومكافآت السائقين."}
               </p>
             </div>
-
-            <button
-              className="refresh-button"
-              onClick={() => void loadCampaigns()}
-              disabled={loading}
-            >
+            <button className="refresh-button" onClick={() => void loadCampaigns()} disabled={loading}>
               {loading ? "جارٍ التحديث..." : "تحديث البيانات"}
             </button>
           </div>
@@ -993,7 +782,6 @@ export default function MarketingPage() {
               placeholder="ابحث باسم الحملة أو كود العرض..."
               maxLength={120}
             />
-
             <select
               value={statusFilter}
               onChange={(event) => {
@@ -1008,7 +796,6 @@ export default function MarketingPage() {
               <option value="COMPLETED">مكتملة</option>
               <option value="CANCELLED">ملغاة</option>
             </select>
-
             <select
               value={typeFilter}
               onChange={(event) => {
@@ -1023,11 +810,9 @@ export default function MarketingPage() {
                 </option>
               ))}
             </select>
-
             <button className="filter-button" type="submit">
               بحث
             </button>
-
             <button
               className="clear-button"
               type="button"
@@ -1057,7 +842,6 @@ export default function MarketingPage() {
                   <th>الإجراءات</th>
                 </tr>
               </thead>
-
               <tbody>
                 {loading ? (
                   <tr>
@@ -1075,52 +859,28 @@ export default function MarketingPage() {
                   items.map((campaign) => (
                     <tr key={campaign.id}>
                       <td>
-                        <button
-                          className="campaign-name"
-                          onClick={() => void openDetails(campaign)}
-                        >
+                        <button className="campaign-name" onClick={() => void openDetails(campaign)}>
                           {campaign.name}
                         </button>
-                        <small className="campaign-id">
-                          {campaign.id}
-                        </small>
+                        <small className="campaign-id">{campaign.id}</small>
                       </td>
-
                       <td>{typeLabels[campaign.type] || campaign.type}</td>
-
-                      <td className="money-cell">
-                        {money(campaign.rewardAmount)}
-                      </td>
-
+                      <td className="money-cell">{money(campaign.rewardAmount)}</td>
                       <td>{money(campaign.budgetAmount)}</td>
-
                       <td>{money(campaign.spentAmount)}</td>
-
-                      <td>
-                        {number(campaign._count?.rewards)}
-                      </td>
-
+                      <td>{number(campaign._count?.rewards)}</td>
                       <td>
                         <span className={`status-badge status-${campaign.status.toLowerCase()}`}>
                           {statusLabels[campaign.status]}
                         </span>
                       </td>
-
                       <td>
                         <div className="row-actions">
-                          <button
-                            className="small-action"
-                            onClick={() => void openDetails(campaign)}
-                          >
+                          <button className="small-action" onClick={() => void openDetails(campaign)}>
                             التفاصيل
                           </button>
-
-                          {(campaign.status === "DRAFT" ||
-                            campaign.status === "PAUSED") && (
-                            <button
-                              className="small-action edit-action"
-                              onClick={() => void openEdit(campaign)}
-                            >
+                          {(campaign.status === "DRAFT" || campaign.status === "PAUSED") && (
+                            <button className="small-action edit-action" onClick={() => openEdit(campaign)}>
                               تعديل
                             </button>
                           )}
@@ -1137,36 +897,23 @@ export default function MarketingPage() {
             <span>
               صفحة {number(page)} من {number(totalPages)}
             </span>
-
             <div>
-              <button
-                disabled={page <= 1 || loading}
-                onClick={() => setPage((current) => current - 1)}
-              >
+              <button disabled={page <= 1 || loading} onClick={() => setPage((current) => current - 1)}>
                 السابقة
               </button>
-
-              <button
-                disabled={page >= totalPages || loading}
-                onClick={() => setPage((current) => current + 1)}
-              >
+              <button disabled={page >= totalPages || loading} onClick={() => setPage((current) => current + 1)}>
                 التالية
               </button>
             </div>
           </div>
         </section>
 
-        <footer className="marketing-footer">
-          MISHWAR ADMINISTRATION
-        </footer>
+        <footer className="marketing-footer">MISHWAR ADMINISTRATION</footer>
       </main>
 
       {formOpen && (
         <div className="modal-backdrop" onMouseDown={() => setFormOpen(false)}>
-          <section
-            className="campaign-modal form-modal"
-            onMouseDown={(event) => event.stopPropagation()}
-          >
+          <section className="campaign-modal form-modal" onMouseDown={(event) => event.stopPropagation()}>
             <div className="modal-heading">
               <div>
                 <span className="eyebrow">
@@ -1174,12 +921,7 @@ export default function MarketingPage() {
                 </span>
                 <h2>{editing ? "تعديل الحملة" : "إنشاء حملة جديدة"}</h2>
               </div>
-
-              <button
-                className="modal-close"
-                onClick={() => setFormOpen(false)}
-                aria-label="إغلاق"
-              >
+              <button className="modal-close" onClick={() => setFormOpen(false)} aria-label="إغلاق">
                 ×
               </button>
             </div>
@@ -1200,10 +942,7 @@ export default function MarketingPage() {
 
                 <label className="form-field">
                   <span>نوع الحملة *</span>
-                  <select
-                    value={form.type}
-                    onChange={(event) => updateForm("type", event.target.value)}
-                  >
+                  <select value={form.type} onChange={(event) => updateForm("type", event.target.value)}>
                     {Object.entries(typeLabels).map(([value, label]) => (
                       <option key={value} value={value}>
                         {label}
@@ -1256,9 +995,7 @@ export default function MarketingPage() {
                       min="1"
                       step="1"
                       value={form.requiredRideCount}
-                      onChange={(event) =>
-                        updateForm("requiredRideCount", event.target.value)
-                      }
+                      onChange={(event) => updateForm("requiredRideCount", event.target.value)}
                       required
                     />
                   </label>
@@ -1273,9 +1010,7 @@ export default function MarketingPage() {
                         min="1"
                         step="1"
                         value={form.perUserLimit}
-                        onChange={(event) =>
-                          updateForm("perUserLimit", event.target.value)
-                        }
+                        onChange={(event) => updateForm("perUserLimit", event.target.value)}
                         required
                       />
                     </label>
@@ -1287,9 +1022,7 @@ export default function MarketingPage() {
                         min="1"
                         step="1"
                         value={form.rewardExpiryDays}
-                        onChange={(event) =>
-                          updateForm("rewardExpiryDays", event.target.value)
-                        }
+                        onChange={(event) => updateForm("rewardExpiryDays", event.target.value)}
                         placeholder="اختياري"
                       />
                     </label>
@@ -1299,9 +1032,7 @@ export default function MarketingPage() {
                         <span>كود العرض *</span>
                         <input
                           value={form.promoCode}
-                          onChange={(event) =>
-                            updateForm("promoCode", event.target.value.toUpperCase())
-                          }
+                          onChange={(event) => updateForm("promoCode", event.target.value.toUpperCase())}
                           required
                           minLength={3}
                           maxLength={40}
@@ -1315,29 +1046,19 @@ export default function MarketingPage() {
 
                 <label className="form-field">
                   <span>تاريخ بداية الحملة</span>
-                  <input
-                    type="date"
-                    value={form.startsAt}
-                    onChange={(event) => updateForm("startsAt", event.target.value)}
-                  />
+                  <input type="date" value={form.startsAt} onChange={(event) => updateForm("startsAt", event.target.value)} />
                 </label>
 
                 <label className="form-field">
                   <span>تاريخ نهاية الحملة</span>
-                  <input
-                    type="date"
-                    value={form.endsAt}
-                    onChange={(event) => updateForm("endsAt", event.target.value)}
-                  />
+                  <input type="date" value={form.endsAt} onChange={(event) => updateForm("endsAt", event.target.value)} />
                 </label>
 
                 <label className="form-field full-field">
                   <span>وصف الحملة</span>
                   <textarea
                     value={form.description}
-                    onChange={(event) =>
-                      updateForm("description", event.target.value)
-                    }
+                    onChange={(event) => updateForm("description", event.target.value)}
                     maxLength={1000}
                     rows={3}
                     placeholder="تفاصيل الحملة وشروطها..."
@@ -1352,25 +1073,11 @@ export default function MarketingPage() {
               {error && <div className="modal-error">{error}</div>}
 
               <div className="modal-actions">
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => setFormOpen(false)}
-                  disabled={saving}
-                >
+                <button type="button" className="secondary-button" onClick={() => setFormOpen(false)} disabled={saving}>
                   إلغاء
                 </button>
-
-                <button
-                  type="submit"
-                  className="primary-button"
-                  disabled={saving}
-                >
-                  {saving
-                    ? "جارٍ الحفظ..."
-                    : editing
-                      ? "حفظ التعديلات"
-                      : "إنشاء الحملة"}
+                <button type="submit" className="primary-button" disabled={saving}>
+                  {saving ? "جارٍ الحفظ..." : editing ? "حفظ التعديلات" : "إنشاء الحملة"}
                 </button>
               </div>
             </form>
@@ -1380,21 +1087,13 @@ export default function MarketingPage() {
 
       {selected && (
         <div className="modal-backdrop" onMouseDown={() => setSelected(null)}>
-          <section
-            className="campaign-modal details-modal"
-            onMouseDown={(event) => event.stopPropagation()}
-          >
+          <section className="campaign-modal details-modal" onMouseDown={(event) => event.stopPropagation()}>
             <div className="modal-heading">
               <div>
                 <span className="eyebrow">CAMPAIGN DETAILS</span>
                 <h2>تفاصيل الحملة</h2>
               </div>
-
-              <button
-                className="modal-close"
-                onClick={() => setSelected(null)}
-                aria-label="إغلاق"
-              >
+              <button className="modal-close" onClick={() => setSelected(null)} aria-label="إغلاق">
                 ×
               </button>
             </div>
@@ -1410,46 +1109,37 @@ export default function MarketingPage() {
                   </span>
                 </div>
 
-                {selected.description && (
-                  <p className="details-description">{selected.description}</p>
-                )}
+                {selected.description && <p className="details-description">{selected.description}</p>}
 
                 <div className="details-grid">
                   <div className="detail-box">
                     <span>نوع الحملة</span>
                     <strong>{typeLabels[selected.type] || selected.type}</strong>
                   </div>
-
                   <div className="detail-box">
                     <span>قيمة المكافأة</span>
                     <strong>{money(selected.rewardAmount)}</strong>
                   </div>
-
                   <div className="detail-box">
                     <span>الميزانية</span>
                     <strong>{money(selected.budgetAmount)}</strong>
                   </div>
-
                   <div className="detail-box">
                     <span>المبلغ المسجل كمصروف</span>
                     <strong>{money(selected.spentAmount)}</strong>
                   </div>
-
                   <div className="detail-box">
                     <span>عدد المكافآت</span>
                     <strong>{number(selected._count?.rewards)}</strong>
                   </div>
-
                   <div className="detail-box">
                     <span>الحد الأقصى للمكافآت</span>
                     <strong>{selected.maxRewards ?? "غير محدد"}</strong>
                   </div>
-
                   <div className="detail-box">
                     <span>تاريخ البداية</span>
                     <strong>{formatDate(selected.startsAt)}</strong>
                   </div>
-
                   <div className="detail-box">
                     <span>تاريخ النهاية</span>
                     <strong>{formatDate(selected.endsAt)}</strong>
@@ -1468,23 +1158,16 @@ export default function MarketingPage() {
                         <span>حد الاستفادة لكل راكب</span>
                         <strong>{selected.perUserLimit ?? 1}</strong>
                       </div>
-
                       <div className="detail-box">
                         <span>صلاحية المكافأة</span>
-                        <strong>
-                          {selected.rewardExpiryDays
-                            ? `${selected.rewardExpiryDays} يوم`
-                            : "غير محددة"}
-                        </strong>
+                        <strong>{selected.rewardExpiryDays ? `${selected.rewardExpiryDays} يوم` : "غير محددة"}</strong>
                       </div>
-
                       {selected.promoCode && (
                         <div className="detail-box">
                           <span>كود العرض</span>
                           <strong dir="ltr">{selected.promoCode}</strong>
                         </div>
                       )}
-
                       <div className="detail-box">
                         <span>تكلفة الدعم الفعلية</span>
                         <strong>{money(selected.actualSupportCost)}</strong>
@@ -1503,15 +1186,12 @@ export default function MarketingPage() {
                 {selected.rewardStatuses && selected.rewardStatuses.length > 0 && (
                   <section className="reward-status-section">
                     <h3>حالة المكافآت</h3>
-
                     <div className="reward-status-list">
                       {selected.rewardStatuses.map((reward) => (
                         <div className="reward-status-row" key={reward.status}>
                           <span>{reward.status}</span>
                           <strong>{number(reward.count)}</strong>
-                          {reward.amount !== undefined && (
-                            <span>{money(reward.amount)}</span>
-                          )}
+                          {reward.amount !== undefined && <span>{money(reward.amount)}</span>}
                         </div>
                       ))}
                     </div>
@@ -1519,14 +1199,13 @@ export default function MarketingPage() {
                 )}
 
                 <div className="details-actions">
-                  {(selected.status === "DRAFT" ||
-                    selected.status === "PAUSED") && (
+                  {(selected.status === "DRAFT" || selected.status === "PAUSED") && (
                     <button
                       className="secondary-button"
                       onClick={() => {
                         const campaign = selected;
                         setSelected(null);
-                        void openEdit(campaign);
+                        openEdit(campaign);
                       }}
                     >
                       تعديل الحملة
@@ -1535,10 +1214,7 @@ export default function MarketingPage() {
 
                   {statusActions(selected)}
 
-                  <button
-                    className="secondary-button"
-                    onClick={() => setSelected(null)}
-                  >
+                  <button className="secondary-button" onClick={() => setSelected(null)}>
                     إغلاق
                   </button>
                 </div>
