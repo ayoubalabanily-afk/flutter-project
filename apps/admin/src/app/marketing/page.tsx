@@ -293,7 +293,6 @@ export default function MarketingPage() {
 
   const loadCampaigns = useCallback(async () => {
     setLoading(true);
-    setError("");
 
     try {
       const params = new URLSearchParams({
@@ -316,6 +315,7 @@ export default function MarketingPage() {
       setItems(result.items);
       setTotalItems(result.pagination.total);
       setTotalPages(Math.max(1, result.pagination.totalPages));
+      setError("");
     } catch (exception) {
       setError(
         exception instanceof Error
