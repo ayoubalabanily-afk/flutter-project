@@ -326,7 +326,14 @@ export default function MarketingPage() {
 
   useEffect(() => {
     if (!user) return;
-    void loadCampaigns();
+
+    const timeoutId = window.setTimeout(() => {
+      void loadCampaigns();
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
   }, [user, loadCampaigns]);
 
   useEffect(() => {
