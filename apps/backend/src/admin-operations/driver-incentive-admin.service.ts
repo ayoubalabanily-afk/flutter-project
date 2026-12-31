@@ -699,13 +699,19 @@ export class DriverIncentiveAdminService {
       }
 
       const nextStartsAt =
-        data.startsAt !== undefined
-          ? data.startsAt
+        input.startsAt !== undefined
+          ? this.validateDate(
+              input.startsAt,
+              'البداية',
+            )
           : current.startsAt;
 
       const nextEndsAt =
-        data.endsAt !== undefined
-          ? data.endsAt
+        input.endsAt !== undefined
+          ? this.validateDate(
+              input.endsAt,
+              'النهاية',
+            )
           : current.endsAt;
 
       this.validateCampaignDates(
