@@ -292,8 +292,6 @@ export default function MarketingPage() {
   const typeLabels = audience === "riders" ? riderTypes : driverTypes;
 
   const loadCampaigns = useCallback(async () => {
-    setLoading(true);
-
     try {
       const params = new URLSearchParams({
         page: String(page),
