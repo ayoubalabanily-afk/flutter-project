@@ -228,6 +228,39 @@ enum DriverIncentiveRewardStatus {
   REVOKED
 }
 
+// ───────────── مركز الإشعارات ─────────────
+
+enum NotificationAudience {
+  ALL
+  RIDERS
+  DRIVERS
+  USER
+}
+
+enum NotificationCategory {
+  MARKETING
+  IMPORTANT
+  ACCOUNT
+  TRIP
+  MAINTENANCE
+}
+
+enum NotificationCampaignStatus {
+  DRAFT
+  SCHEDULED
+  PROCESSING
+  COMPLETED
+  PARTIALLY_FAILED
+  FAILED
+  CANCELLED
+}
+
+enum NotificationDeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
 // ───────────── المستخدمون ─────────────
 
 model User {
@@ -266,9 +299,14 @@ model User {
   administeredRiderWalletTransactions RiderWalletTransaction[] @relation("RiderWalletAdmin")
 
   // علاقات عروض الركاب.
-  riderPromotionRewards           RiderPromotionReward[]
+  riderPromotionRewards            RiderPromotionReward[]
   riderPromotionWalletTransactions RiderPromotionWalletTransaction[]
-  riderPromotionCosts             RiderPromotionCost[]
+  riderPromotionCosts              RiderPromotionCost[]
+
+  // علاقات مركز الإشعارات.
+  notifications                    Notification[]
+  targetedNotificationCampaigns    NotificationCampaign[] @relation("NotificationCampaignTargetUser")
+  createdNotificationCampaigns     NotificationCampaign[] @relation("NotificationCampaignCreator")
 
   ratingsGiven Rating[] @relation("RatingFrom")
   ratingsGot   Rating[] @relation("RatingTo")
@@ -338,6 +376,61 @@ model DeviceToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+// ───────────── مركز الإشعارات ─────────────
+
+model NotificationCampaign {
+  id              String                   @id @default(uuid())
+  title           String                   @db.VarChar(120)
+  body            String                   @db.VarChar(2000)
+  category        NotificationCategory
+  audience        NotificationAudience
+  targetUserId    String?
+  scheduledAt     DateTime?
+  status          NotificationCampaignStatus @default(DRAFT)
+  totalRecipients Int                      @default(0)
+  sentCount       Int                      @default(0)
+  failedCount     Int                      @default(0)
+  createdBy       String?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  cancelledAt     DateTime?
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
+
+  targetUser User? @relation("NotificationCampaignTargetUser", fields: [targetUserId], references: [id], onDelete: SetNull)
+  creator    User? @relation("NotificationCampaignCreator", fields: [createdBy], references: [id], onDelete: SetNull)
+
+  notifications Notification[]
+
+  @@index([status, scheduledAt])
+  @@index([createdAt])
+  @@index([targetUserId])
+}
+
+model Notification {
+  id                String                    @id @default(uuid())
+  campaignId        String?
+  userId            String
+  title             String                    @db.VarChar(120)
+  body              String                    @db.VarChar(2000)
+  category          NotificationCategory
+  deliveryStatus    NotificationDeliveryStatus @default(PENDING)
+  providerMessageId String?
+  lastError         String?                   @db.VarChar(2000)
+  attempts          Int                       @default(0)
+  sentAt            DateTime?
+  readAt            DateTime?
+  createdAt         DateTime                  @default(now())
+
+  campaign NotificationCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  user     User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, userId])
+  @@index([userId, readAt, createdAt])
+  @@index([deliveryStatus, createdAt])
+  @@index([campaignId, deliveryStatus])
 }
 
 // ───────────── السائقون ─────────────
