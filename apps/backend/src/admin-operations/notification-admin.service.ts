@@ -814,6 +814,119 @@ export class NotificationAdminService {
     });
   }
 
+  async startCampaign(
+    adminId: string,
+    campaignId: string,
+  ) {
+    await this.ensureAdmin(adminId);
+
+    const id = this.validateId(campaignId);
+
+    return this.prisma.$transaction(async (tx) => {
+      const campaign =
+        await tx.notificationCampaign.findUnique({
+          where: {
+            id,
+          },
+        });
+
+      if (!campaign) {
+        throw new NotFoundException(
+          'حملة الإشعارات غير موجودة',
+        );
+      }
+
+      if (
+        campaign.status !==
+        NotificationCampaignStatus.DRAFT
+      ) {
+        throw new ConflictException(
+          'لا يمكن بدء الحملة إلا إذا كانت مسودة',
+        );
+      }
+
+      if (campaign.scheduledAt !== null) {
+        throw new ConflictException(
+          'هذه الحملة مجدولة بالفعل وليست حملة فورية',
+        );
+      }
+
+      this.validateAudienceTarget(
+        campaign.audience,
+        campaign.targetUserId,
+      );
+
+      await this.ensureTargetUser(
+        campaign.targetUserId,
+      );
+
+      const recipientWhere = this.buildRecipientWhere(
+        campaign.audience,
+        campaign.targetUserId,
+      );
+
+      const totalRecipients = await tx.user.count({
+        where: recipientWhere,
+      });
+
+      if (totalRecipients === 0) {
+        throw new ConflictException(
+          'لا يوجد مستخدمون نشطون ضمن الفئة المستهدفة',
+        );
+      }
+
+      const now = new Date();
+
+      const started = await tx.notificationCampaign.updateMany({
+        where: {
+          id,
+          status: NotificationCampaignStatus.DRAFT,
+          scheduledAt: null,
+        },
+        data: {
+          status: NotificationCampaignStatus.SCHEDULED,
+          scheduledAt: now,
+          totalRecipients,
+          updatedAt: now,
+        },
+      });
+
+      if (started.count !== 1) {
+        throw new ConflictException(
+          'تم تغيير حالة الحملة بواسطة عملية أخرى، يرجى تحديث البيانات',
+        );
+      }
+
+      await tx.auditLog.create({
+        data: {
+          actorId: adminId,
+          action: 'NOTIFICATION_CAMPAIGN_STARTED',
+          entityType: 'NotificationCampaign',
+          entityId: id,
+          meta: {
+            audience: campaign.audience,
+            totalRecipients,
+            scheduledAt: now.toISOString(),
+          },
+        },
+      });
+
+      const updatedCampaign =
+        await tx.notificationCampaign.findUnique({
+          where: {
+            id,
+          },
+        });
+
+      return {
+        success: true,
+        message: 'تم اعتماد الحملة وإضافتها إلى قائمة المعالجة',
+        campaign: updatedCampaign,
+        totalRecipients,
+      };
+    });
+  }
+
   async cancelCampaign(
     adminId: string,
     campaignId: string,
