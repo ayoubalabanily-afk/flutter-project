@@ -4,7 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 type Audience = "ALL" | "RIDERS" | "DRIVERS" | "USER";
-type Category = "MARKETING" | "IMPORTANT" | "ACCOUNT" | "TRIP" | "MAINTENANCE";
+type Category =
+  | "MARKETING"
+  | "IMPORTANT"
+  | "ACCOUNT"
+  | "TRIP"
+  | "MAINTENANCE";
+
 type CampaignStatus =
   | "DRAFT"
   | "SCHEDULED"
@@ -26,10 +32,6 @@ interface UserItem {
   phone: string;
   fullName: string | null;
   status: string;
-}
-
-interface UsersResponse {
-  items: UserItem[];
 }
 
 interface Campaign {
@@ -154,7 +156,10 @@ const statusLabels: Record<CampaignStatus, string> = {
   CANCELLED: "ملغاة",
 };
 
-const statusColors: Record<CampaignStatus, { background: string; color: string }> = {
+const statusColors: Record<
+  CampaignStatus,
+  { background: string; color: string }
+> = {
   DRAFT: { background: "#edf1f4", color: "#52616a" },
   SCHEDULED: { background: "#e8f0ff", color: "#2455a6" },
   PROCESSING: { background: "#fff1d8", color: "#946000" },
@@ -173,37 +178,35 @@ const emptyForm = (): CampaignForm => ({
   targetUserId: "",
 });
 
+function isObject(
+  value: unknown,
+): value is Record<string, unknown> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value)
+  );
+}
+
 function isAdminSession(
   value: unknown,
 ): value is { success: true; user: AdminUser } {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    !("success" in value) ||
-    !("user" in value)
-  ) {
+  if (!isObject(value) || value.success !== true) {
     return false;
   }
 
-  const data = value as {
-    success?: unknown;
-    user?: unknown;
-  };
+  const user = value.user;
 
-  if (
-    data.success !== true ||
-    typeof data.user !== "object" ||
-    data.user === null
-  ) {
+  if (!isObject(user)) {
     return false;
   }
-
-  const user = data.user as Record<string, unknown>;
 
   return (
     typeof user.id === "string" &&
     typeof user.phone === "string" &&
-    user.role === "ADMIN"
+    user.role === "ADMIN" &&
+    (typeof user.fullName === "string" ||
+      user.fullName === null)
   );
 }
 
@@ -268,10 +271,7 @@ async function apiRequest<T>(
 
   if (!response.ok) {
     const message =
-      typeof data === "object" &&
-      data !== null &&
-      "message" in data &&
-      typeof data.message === "string"
+      isObject(data) && typeof data.message === "string"
         ? data.message
         : "تعذر تنفيذ العملية.";
 
@@ -281,7 +281,11 @@ async function apiRequest<T>(
   return data as T;
 }
 
-function StatusBadge({ status }: { status: CampaignStatus }) {
+function StatusBadge({
+  status,
+}: {
+  status: CampaignStatus;
+}) {
   const colors = statusColors[status];
 
   return (
@@ -313,6 +317,7 @@ export default function NotificationsPage() {
 
   const [items, setItems] = useState<Campaign[]>([]);
   const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -344,33 +349,23 @@ export default function NotificationsPage() {
   const [actionBusy, setActionBusy] = useState(false);
 
   const loadCampaigns = useCallback(async () => {
-    setLoading(true);
-    setError("");
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: "20",
+    });
 
-    try {
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: "20",
-      });
+    if (search) params.set("search", search);
+    if (statusFilter) params.set("status", statusFilter);
+    if (categoryFilter) params.set("category", categoryFilter);
+    if (audienceFilter) params.set("audience", audienceFilter);
 
-      if (search) params.set("search", search);
-      if (statusFilter) params.set("status", statusFilter);
-      if (categoryFilter) params.set("category", categoryFilter);
-      if (audienceFilter) params.set("audience", audienceFilter);
+    const result = await apiRequest<CampaignsResponse>(
+      `?${params.toString()}`,
+    );
 
-      const result = await apiRequest<CampaignsResponse>(
-        `?${params.toString()}`,
-      );
-
-      setItems(result.items);
-      setTotal(result.pagination.total);
-      setTotalPages(Math.max(1, result.pagination.totalPages));
-    } catch (exception) {
-      setError(getErrorMessage(exception));
-      setItems([]);
-    } finally {
-      setLoading(false);
-    }
+    setItems(result.items);
+    setTotal(result.pagination.total);
+    setTotalPages(Math.max(1, result.pagination.totalPages));
   }, [
     page,
     search,
@@ -419,8 +414,56 @@ export default function NotificationsPage() {
   useEffect(() => {
     if (!user) return;
 
-    void loadCampaigns();
-  }, [user, loadCampaigns]);
+    let active = true;
+
+    async function fetchCampaigns() {
+      try {
+        const params = new URLSearchParams({
+          page: String(page),
+          limit: "20",
+        });
+
+        if (search) params.set("search", search);
+        if (statusFilter) params.set("status", statusFilter);
+        if (categoryFilter) params.set("category", categoryFilter);
+        if (audienceFilter) params.set("audience", audienceFilter);
+
+        const result = await apiRequest<CampaignsResponse>(
+          `?${params.toString()}`,
+        );
+
+        if (!active) return;
+
+        setItems(result.items);
+        setTotal(result.pagination.total);
+        setTotalPages(
+          Math.max(1, result.pagination.totalPages),
+        );
+        setError("");
+      } catch (exception) {
+        if (!active) return;
+
+        setError(getErrorMessage(exception));
+        setItems([]);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    void fetchCampaigns();
+
+    return () => {
+      active = false;
+    };
+  }, [
+    user,
+    page,
+    search,
+    statusFilter,
+    categoryFilter,
+    audienceFilter,
+    reloadKey,
+  ]);
 
   useEffect(() => {
     if (!menuOpen && !formOpen && !selected) return;
@@ -443,6 +486,11 @@ export default function NotificationsPage() {
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [menuOpen, formOpen, selected]);
+
+  function refreshCampaigns() {
+    setLoading(true);
+    setReloadKey((current) => current + 1);
+  }
 
   async function logout() {
     setLoggingOut(true);
@@ -526,9 +574,7 @@ export default function NotificationsPage() {
     setFormOpen(true);
   }
 
-  async function searchUsers(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
+  async function searchUsers() {
     const query = userSearch.trim();
 
     if (query.length < 2) {
@@ -548,7 +594,7 @@ export default function NotificationsPage() {
         status: "ACTIVE",
       });
 
-      const result = await fetch(
+      const response = await fetch(
         `/api/admin/users?${params.toString()}`,
         {
           method: "GET",
@@ -560,28 +606,36 @@ export default function NotificationsPage() {
         },
       );
 
-      const data: unknown = await result.json().catch(() => null);
+      const data: unknown = await response.json().catch(() => null);
 
-      if (!result.ok) {
-        throw new Error(
-          typeof data === "object" &&
-          data !== null &&
-          "message" in data
-            ? String(data.message)
-            : "تعذر البحث عن المستخدم.",
-        );
+      if (!response.ok) {
+        const message =
+          isObject(data) && typeof data.message === "string"
+            ? data.message
+            : "تعذر البحث عن المستخدم.";
+
+        throw new Error(message);
       }
 
       if (
-        typeof data !== "object" ||
-        data === null ||
-        !("items" in data) ||
-        !Array.isArray(data.items)
+        !isObject(data) ||
+        !Array.isArray(data.items) ||
+        !("pagination" in data)
       ) {
         throw new Error("استجابة البحث عن المستخدم غير صحيحة.");
       }
 
-      setUserResults(data.items as UserItem[]);
+      const results = data.items.filter(
+        (item): item is UserItem =>
+          isObject(item) &&
+          typeof item.id === "string" &&
+          typeof item.phone === "string" &&
+          (typeof item.fullName === "string" ||
+            item.fullName === null) &&
+          typeof item.status === "string",
+      );
+
+      setUserResults(results);
     } catch (exception) {
       setError(getErrorMessage(exception));
     } finally {
@@ -625,7 +679,9 @@ export default function NotificationsPage() {
     }
   }
 
-  async function submitCampaign(event: React.FormEvent<HTMLFormElement>) {
+  async function submitCampaign(
+    event: React.FormEvent<HTMLFormElement>,
+  ) {
     event.preventDefault();
 
     setError("");
@@ -665,7 +721,9 @@ export default function NotificationsPage() {
       }
 
       if (date.getTime() <= Date.now()) {
-        setError("موعد الإرسال المجدول يجب أن يكون في المستقبل.");
+        setError(
+          "موعد الإرسال المجدول يجب أن يكون في المستقبل.",
+        );
         return;
       }
 
@@ -676,7 +734,9 @@ export default function NotificationsPage() {
       previewCount === null ||
       previewCount < 1
     ) {
-      setError("نفّذ معاينة المستلمين وتأكد من وجود مستلمين قبل الحفظ.");
+      setError(
+        "نفّذ معاينة المستلمين وتأكد من وجود مستلمين قبل الحفظ.",
+      );
       return;
     }
 
@@ -717,7 +777,7 @@ export default function NotificationsPage() {
         setNotice(
           scheduledAt
             ? "تم إنشاء الحملة وجدولتها بنجاح."
-            : "تم إنشاء الحملة كمسودة. يمكنك مراجعتها ثم بدء إرسالها.",
+            : "تم إنشاء الحملة كمسودة. يمكنك مراجعتها ثم بدء معالجتها.",
         );
       }
 
@@ -725,7 +785,7 @@ export default function NotificationsPage() {
       setEditing(null);
       setSelectedUser(null);
       setPreviewCount(null);
-      await loadCampaigns();
+      refreshCampaigns();
     } catch (exception) {
       setError(getErrorMessage(exception));
     } finally {
@@ -767,6 +827,7 @@ export default function NotificationsPage() {
 
     try {
       const result = await apiRequest<{
+        success: boolean;
         message?: string;
       }>(
         `/${encodeURIComponent(campaign.id)}/send`,
@@ -781,7 +842,7 @@ export default function NotificationsPage() {
       );
 
       setSelected(null);
-      await loadCampaigns();
+      refreshCampaigns();
     } catch (exception) {
       setError(getErrorMessage(exception));
     } finally {
@@ -812,7 +873,7 @@ export default function NotificationsPage() {
 
       setNotice("تم إلغاء الحملة بنجاح.");
       setSelected(null);
-      await loadCampaigns();
+      refreshCampaigns();
     } catch (exception) {
       setError(getErrorMessage(exception));
     } finally {
@@ -869,6 +930,7 @@ export default function NotificationsPage() {
         <div className="notifications-loading">
           جارٍ التحقق من جلسة الإدارة...
         </div>
+
         <style jsx>{`
           .notifications-center {
             display: grid;
@@ -878,6 +940,7 @@ export default function NotificationsPage() {
             color: #52616a;
             font-family: Arial, sans-serif;
           }
+
           .notifications-loading {
             padding: 24px;
             text-align: center;
@@ -1002,19 +1065,23 @@ export default function NotificationsPage() {
           </div>
 
           <div className="stat-card">
-            <span>الحملات المجدولة</span>
+            <span>الحملات المجدولة في الصفحة</span>
             <strong>
               {formatNumber(
-                items.filter((item) => item.status === "SCHEDULED").length,
+                items.filter(
+                  (item) => item.status === "SCHEDULED",
+                ).length,
               )}
             </strong>
           </div>
 
           <div className="stat-card">
-            <span>قيد المعالجة</span>
+            <span>قيد المعالجة في الصفحة</span>
             <strong>
               {formatNumber(
-                items.filter((item) => item.status === "PROCESSING").length,
+                items.filter(
+                  (item) => item.status === "PROCESSING",
+                ).length,
               )}
             </strong>
           </div>
@@ -1031,7 +1098,7 @@ export default function NotificationsPage() {
               type="button"
               style={buttonStyle}
               disabled={loading}
-              onClick={() => void loadCampaigns()}
+              onClick={refreshCampaigns}
             >
               {loading ? "جارٍ التحديث..." : "تحديث"}
             </button>
@@ -1043,13 +1110,16 @@ export default function NotificationsPage() {
               event.preventDefault();
               setPage(1);
               setSearch(searchInput.trim());
+              setLoading(true);
             }}
           >
             <input
               style={inputStyle}
               type="search"
               value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
+              onChange={(event) =>
+                setSearchInput(event.target.value)
+              }
               placeholder="ابحث بعنوان الإشعار أو محتواه..."
             />
 
@@ -1059,14 +1129,17 @@ export default function NotificationsPage() {
               onChange={(event) => {
                 setStatusFilter(event.target.value);
                 setPage(1);
+                setLoading(true);
               }}
             >
               <option value="">كل الحالات</option>
-              {Object.entries(statusLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
+              {Object.entries(statusLabels).map(
+                ([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ),
+              )}
             </select>
 
             <select
@@ -1075,14 +1148,17 @@ export default function NotificationsPage() {
               onChange={(event) => {
                 setCategoryFilter(event.target.value);
                 setPage(1);
+                setLoading(true);
               }}
             >
               <option value="">كل التصنيفات</option>
-              {Object.entries(categoryLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
+              {Object.entries(categoryLabels).map(
+                ([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ),
+              )}
             </select>
 
             <select
@@ -1091,14 +1167,17 @@ export default function NotificationsPage() {
               onChange={(event) => {
                 setAudienceFilter(event.target.value);
                 setPage(1);
+                setLoading(true);
               }}
             >
               <option value="">كل الفئات المستهدفة</option>
-              {Object.entries(audienceLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
+              {Object.entries(audienceLabels).map(
+                ([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ),
+              )}
             </select>
 
             <button
@@ -1118,6 +1197,7 @@ export default function NotificationsPage() {
                 setCategoryFilter("");
                 setAudienceFilter("");
                 setPage(1);
+                setLoading(true);
               }}
             >
               إعادة ضبط
@@ -1163,9 +1243,13 @@ export default function NotificationsPage() {
                         </div>
                       </td>
 
-                      <td>{categoryLabels[campaign.category]}</td>
+                      <td>
+                        {categoryLabels[campaign.category]}
+                      </td>
 
-                      <td>{audienceLabels[campaign.audience]}</td>
+                      <td>
+                        {audienceLabels[campaign.audience]}
+                      </td>
 
                       <td>
                         {formatNumber(campaign.totalRecipients)}
@@ -1175,7 +1259,9 @@ export default function NotificationsPage() {
                         <StatusBadge status={campaign.status} />
                       </td>
 
-                      <td>{formatDate(campaign.scheduledAt)}</td>
+                      <td>
+                        {formatDate(campaign.scheduledAt)}
+                      </td>
 
                       <td>
                         <button
@@ -1197,7 +1283,8 @@ export default function NotificationsPage() {
             <span>
               إجمالي النتائج: {formatNumber(total)}
               {" · "}
-              الصفحة {formatNumber(page)} من {formatNumber(totalPages)}
+              الصفحة {formatNumber(page)} من{" "}
+              {formatNumber(totalPages)}
             </span>
 
             <div>
@@ -1205,7 +1292,12 @@ export default function NotificationsPage() {
                 type="button"
                 style={buttonStyle}
                 disabled={page <= 1 || loading}
-                onClick={() => setPage((current) => Math.max(1, current - 1))}
+                onClick={() => {
+                  setPage((current) =>
+                    Math.max(1, current - 1),
+                  );
+                  setLoading(true);
+                }}
               >
                 السابق
               </button>
@@ -1214,7 +1306,12 @@ export default function NotificationsPage() {
                 type="button"
                 style={buttonStyle}
                 disabled={page >= totalPages || loading}
-                onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+                onClick={() => {
+                  setPage((current) =>
+                    Math.min(totalPages, current + 1),
+                  );
+                  setLoading(true);
+                }}
               >
                 التالي
               </button>
@@ -1285,7 +1382,10 @@ export default function NotificationsPage() {
         <div
           className="modal-backdrop"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !saving) {
+            if (
+              event.target === event.currentTarget &&
+              !saving
+            ) {
               setFormOpen(false);
             }
           }}
@@ -1293,9 +1393,13 @@ export default function NotificationsPage() {
           <section className="campaign-modal">
             <div className="modal-heading">
               <div>
-                <span className="eyebrow">CAMPAIGN EDITOR</span>
+                <span className="eyebrow">
+                  CAMPAIGN EDITOR
+                </span>
                 <h2>
-                  {editing ? "تعديل حملة الإشعارات" : "إنشاء إشعار جديد"}
+                  {editing
+                    ? "تعديل حملة الإشعارات"
+                    : "إنشاء إشعار جديد"}
                 </h2>
               </div>
 
@@ -1309,7 +1413,11 @@ export default function NotificationsPage() {
               </button>
             </div>
 
-            <form onSubmit={(event) => void submitCampaign(event)}>
+            <form
+              onSubmit={(event) =>
+                void submitCampaign(event)
+              }
+            >
               <div className="form-grid">
                 <label className="field full">
                   <span>عنوان الإشعار</span>
@@ -1317,7 +1425,9 @@ export default function NotificationsPage() {
                     style={inputStyle}
                     value={form.title}
                     maxLength={120}
-                    onChange={(event) => updateForm("title", event.target.value)}
+                    onChange={(event) =>
+                      updateForm("title", event.target.value)
+                    }
                     placeholder="اكتب عنوان الإشعار"
                     required
                   />
@@ -1334,11 +1444,15 @@ export default function NotificationsPage() {
                     }}
                     value={form.body}
                     maxLength={2000}
-                    onChange={(event) => updateForm("body", event.target.value)}
+                    onChange={(event) =>
+                      updateForm("body", event.target.value)
+                    }
                     placeholder="اكتب محتوى الإشعار..."
                     required
                   />
-                  <small>{form.body.length} / 2000</small>
+                  <small>
+                    {form.body.length} / 2000
+                  </small>
                 </label>
 
                 <label className="field">
@@ -1347,14 +1461,19 @@ export default function NotificationsPage() {
                     style={inputStyle}
                     value={form.category}
                     onChange={(event) =>
-                      updateForm("category", event.target.value as Category)
+                      updateForm(
+                        "category",
+                        event.target.value as Category,
+                      )
                     }
                   >
-                    {Object.entries(categoryLabels).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
+                    {Object.entries(categoryLabels).map(
+                      ([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ),
+                    )}
                   </select>
                 </label>
 
@@ -1364,23 +1483,34 @@ export default function NotificationsPage() {
                     style={inputStyle}
                     value={form.audience}
                     onChange={(event) => {
-                      const audience = event.target.value as Audience;
+                      const audience =
+                        event.target.value as Audience;
 
-                      updateForm("audience", audience);
+                      setForm((current) => ({
+                        ...current,
+                        audience,
+                        targetUserId:
+                          audience === "USER"
+                            ? current.targetUserId
+                            : "",
+                      }));
 
                       if (audience !== "USER") {
                         setSelectedUser(null);
                         setUserResults([]);
                         setUserSearch("");
-                        updateForm("targetUserId", "");
                       }
+
+                      setPreviewCount(null);
                     }}
                   >
-                    {Object.entries(audienceLabels).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
+                    {Object.entries(audienceLabels).map(
+                      ([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ),
+                    )}
                   </select>
                 </label>
 
@@ -1394,7 +1524,9 @@ export default function NotificationsPage() {
                           <strong>
                             {selectedUser.fullName || "بدون اسم"}
                           </strong>
-                          <small dir="ltr">{selectedUser.phone}</small>
+                          <small dir="ltr">
+                            {selectedUser.phone}
+                          </small>
                         </div>
 
                         <button
@@ -1415,25 +1547,33 @@ export default function NotificationsPage() {
                       </div>
                     ) : (
                       <>
-                        <form
-                          className="user-search"
-                          onSubmit={(event) => void searchUsers(event)}
-                        >
+                        <div className="user-search">
                           <input
                             style={inputStyle}
                             value={userSearch}
-                            onChange={(event) => setUserSearch(event.target.value)}
+                            onChange={(event) =>
+                              setUserSearch(event.target.value)
+                            }
                             placeholder="ابحث بالاسم أو رقم الهاتف..."
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                event.preventDefault();
+                                void searchUsers();
+                              }
+                            }}
                           />
 
                           <button
-                            type="submit"
+                            type="button"
                             style={buttonStyle}
                             disabled={userSearchLoading}
+                            onClick={() => void searchUsers()}
                           >
-                            {userSearchLoading ? "جارٍ البحث..." : "بحث"}
+                            {userSearchLoading
+                              ? "جارٍ البحث..."
+                              : "بحث"}
                           </button>
-                        </form>
+                        </div>
 
                         {userResults.length > 0 && (
                           <div className="user-results">
@@ -1454,19 +1594,13 @@ export default function NotificationsPage() {
                                 <strong>
                                   {result.fullName || "بدون اسم"}
                                 </strong>
-                                <small dir="ltr">{result.phone}</small>
+                                <small dir="ltr">
+                                  {result.phone}
+                                </small>
                               </button>
                             ))}
                           </div>
                         )}
-
-                        {!userSearchLoading &&
-                          userSearch.trim().length >= 2 &&
-                          userResults.length === 0 && (
-                            <small>
-                              نفّذ البحث لعرض المستخدمين المطابقين.
-                            </small>
-                          )}
                       </>
                     )}
                   </div>
@@ -1479,7 +1613,10 @@ export default function NotificationsPage() {
                     type="datetime-local"
                     value={form.scheduledAt}
                     onChange={(event) =>
-                      updateForm("scheduledAt", event.target.value)
+                      updateForm(
+                        "scheduledAt",
+                        event.target.value,
+                      )
                     }
                   />
                   <small>
@@ -1502,7 +1639,9 @@ export default function NotificationsPage() {
                   disabled={previewLoading || saving}
                   onClick={() => void previewRecipients()}
                 >
-                  {previewLoading ? "جارٍ الاحتساب..." : "معاينة المستلمين"}
+                  {previewLoading
+                    ? "جارٍ الاحتساب..."
+                    : "معاينة المستلمين"}
                 </button>
 
                 {previewCount !== null && (
@@ -1526,7 +1665,11 @@ export default function NotificationsPage() {
                 <button
                   type="submit"
                   style={primaryButtonStyle}
-                  disabled={saving || previewCount === null || previewCount < 1}
+                  disabled={
+                    saving ||
+                    previewCount === null ||
+                    previewCount < 1
+                  }
                 >
                   {saving
                     ? "جارٍ الحفظ..."
@@ -1546,7 +1689,10 @@ export default function NotificationsPage() {
         <div
           className="modal-backdrop"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !actionBusy) {
+            if (
+              event.target === event.currentTarget &&
+              !actionBusy
+            ) {
               setSelected(null);
             }
           }}
@@ -1554,7 +1700,9 @@ export default function NotificationsPage() {
           <section className="details-modal">
             <div className="modal-heading">
               <div>
-                <span className="eyebrow">CAMPAIGN DETAILS</span>
+                <span className="eyebrow">
+                  CAMPAIGN DETAILS
+                </span>
                 <h2>تفاصيل الحملة</h2>
               </div>
 
@@ -1582,34 +1730,46 @@ export default function NotificationsPage() {
                 <div className="details-grid">
                   <div>
                     <span>التصنيف</span>
-                    <strong>{categoryLabels[selected.category]}</strong>
+                    <strong>
+                      {categoryLabels[selected.category]}
+                    </strong>
                   </div>
 
                   <div>
                     <span>الفئة المستهدفة</span>
-                    <strong>{audienceLabels[selected.audience]}</strong>
+                    <strong>
+                      {audienceLabels[selected.audience]}
+                    </strong>
                   </div>
 
                   <div>
                     <span>عدد المستلمين</span>
-                    <strong>{formatNumber(selected.totalRecipients)}</strong>
+                    <strong>
+                      {formatNumber(selected.totalRecipients)}
+                    </strong>
                   </div>
 
                   <div>
                     <span>عدد الإشعارات المسجلة</span>
                     <strong>
-                      {formatNumber(selected._count?.notifications)}
+                      {formatNumber(
+                        selected._count?.notifications,
+                      )}
                     </strong>
                   </div>
 
                   <div>
                     <span>تاريخ الإنشاء</span>
-                    <strong>{formatDate(selected.createdAt)}</strong>
+                    <strong>
+                      {formatDate(selected.createdAt)}
+                    </strong>
                   </div>
 
                   <div>
                     <span>موعد الإرسال</span>
-                    <strong>{formatDate(selected.scheduledAt)}</strong>
+                    <strong>
+                      {formatDate(selected.scheduledAt)}
+                    </strong>
                   </div>
 
                   <div>
@@ -1645,7 +1805,9 @@ export default function NotificationsPage() {
                                 ? "فشلت"
                                 : "قيد الانتظار"}
                           </span>
-                          <strong>{formatNumber(stat.count)}</strong>
+                          <strong>
+                            {formatNumber(stat.count)}
+                          </strong>
                         </div>
                       ))}
                     </div>
@@ -1666,8 +1828,9 @@ export default function NotificationsPage() {
                         style={buttonStyle}
                         disabled={actionBusy}
                         onClick={() => {
+                          const campaign = selected;
                           setSelected(null);
-                          openEdit(selected);
+                          openEdit(campaign);
                         }}
                       >
                         تعديل الحملة
@@ -1681,7 +1844,9 @@ export default function NotificationsPage() {
                           borderColor: "#efc9c5",
                         }}
                         disabled={actionBusy}
-                        onClick={() => void cancelCampaign(selected)}
+                        onClick={() =>
+                          void cancelCampaign(selected)
+                        }
                       >
                         إلغاء الحملة
                       </button>
@@ -1690,17 +1855,19 @@ export default function NotificationsPage() {
 
                   {selected.status === "DRAFT" &&
                     selected.scheduledAt === null && (
-                      <button
-                        type="button"
-                        style={primaryButtonStyle}
-                        disabled={actionBusy}
-                        onClick={() => void startCampaign(selected)}
-                      >
-                        {actionBusy
-                          ? "جارٍ الاعتماد..."
-                          : "اعتماد وبدء الإرسال"}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      style={primaryButtonStyle}
+                      disabled={actionBusy}
+                      onClick={() =>
+                        void startCampaign(selected)
+                      }
+                    >
+                      {actionBusy
+                        ? "جارٍ الاعتماد..."
+                        : "اعتماد وبدء المعالجة"}
+                    </button>
+                  )}
                 </div>
               </>
             )}
@@ -1946,7 +2113,10 @@ export default function NotificationsPage() {
 
         .filters {
           display: grid;
-          grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(145px, 1fr)) auto auto;
+          grid-template-columns:
+            minmax(180px, 2fr)
+            repeat(3, minmax(145px, 1fr))
+            auto auto;
           gap: 9px;
           margin-bottom: 18px;
         }
