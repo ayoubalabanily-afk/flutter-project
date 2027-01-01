@@ -41,40 +41,44 @@ function errorResponse(message: string, status: number) {
 async function refreshSession(
   refreshToken: string,
 ): Promise<Tokens | null> {
-  const response = await fetch(
-    `${API_BASE_URL}/auth/refresh`,
-    {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
+  try {
+    const response = await fetch(
+      `${API_BASE_URL}/auth/refresh`,
+      {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ refreshToken }),
+        cache: "no-store",
       },
-      body: JSON.stringify({ refreshToken }),
-      cache: "no-store",
-    },
-  );
+    );
 
-  if (!response.ok) {
+    if (!response.ok) {
+      return null;
+    }
+
+    const data: unknown = await response.json().catch(() => null);
+
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("accessToken" in data) ||
+      !("refreshToken" in data) ||
+      typeof data.accessToken !== "string" ||
+      typeof data.refreshToken !== "string"
+    ) {
+      return null;
+    }
+
+    return {
+      accessToken: data.accessToken,
+      refreshToken: data.refreshToken,
+    };
+  } catch {
     return null;
   }
-
-  const data: unknown = await response.json().catch(() => null);
-
-  if (
-    typeof data !== "object" ||
-    data === null ||
-    !("accessToken" in data) ||
-    !("refreshToken" in data) ||
-    typeof data.accessToken !== "string" ||
-    typeof data.refreshToken !== "string"
-  ) {
-    return null;
-  }
-
-  return {
-    accessToken: data.accessToken,
-    refreshToken: data.refreshToken,
-  };
 }
 
 function clearCookies(response: NextResponse) {
@@ -152,8 +156,10 @@ function resolveEndpoint(
   }
 
   if (segments.length === 1) {
+    const campaignId = segments[0];
+
     if (
-      segments[0] === "preview" &&
+      campaignId === "preview" &&
       method === "POST"
     ) {
       return {
@@ -161,40 +167,6 @@ function resolveEndpoint(
         requiresBody: true,
       };
     }
-
-    return null;
-  }
-
-  if (segments.length === 2) {
-    const [campaignId, action] = segments;
-
-    if (!isValidId(campaignId)) {
-      return null;
-    }
-
-    if (action === "send" && method === "POST") {
-      return {
-        path: `notifications/${encodeURIComponent(campaignId)}/send`,
-        requiresBody: false,
-      };
-    }
-
-    if (action === "cancel" && method === "POST") {
-      return {
-        path: `notifications/${encodeURIComponent(campaignId)}/cancel`,
-        requiresBody: false,
-      };
-    }
-
-    return null;
-  }
-
-  if (segments.length === 1) {
-    return null;
-  }
-
-  if (segments.length === 1) {
-    const campaignId = segments[0];
 
     if (!isValidId(campaignId)) {
       return null;
@@ -211,6 +183,36 @@ function resolveEndpoint(
       return {
         path: `notifications/${encodeURIComponent(campaignId)}`,
         requiresBody: true,
+      };
+    }
+
+    return null;
+  }
+
+  if (segments.length === 2) {
+    const [campaignId, action] = segments;
+
+    if (!isValidId(campaignId)) {
+      return null;
+    }
+
+    if (
+      action === "send" &&
+      method === "POST"
+    ) {
+      return {
+        path: `notifications/${encodeURIComponent(campaignId)}/send`,
+        requiresBody: false,
+      };
+    }
+
+    if (
+      action === "cancel" &&
+      method === "POST"
+    ) {
+      return {
+        path: `notifications/${encodeURIComponent(campaignId)}/cancel`,
+        requiresBody: false,
       };
     }
   }
@@ -320,13 +322,13 @@ async function handleRequest(
       headers: {
         Accept: "application/json",
         Authorization: `Bearer ${token}`,
-        ...(requestBody
+        ...(requestBody !== undefined
           ? {
               "Content-Type": "application/json",
             }
           : {}),
       },
-      ...(requestBody
+      ...(requestBody !== undefined
         ? {
             body: requestBody,
           }
@@ -385,6 +387,33 @@ async function handleRequest(
       );
     }
 
+    if (response.status === 401) {
+      return clearCookies(
+        errorResponse(
+          "انتهت الجلسة، سجّل الدخول من جديد",
+          401,
+        ),
+      );
+    }
+
+    if (
+      response.status === 204 ||
+      response.status === 205
+    ) {
+      const result = new NextResponse(null, {
+        status: response.status,
+        headers: {
+          "Cache-Control": "private, no-store",
+        },
+      });
+
+      if (tokens) {
+        setCookies(result, tokens);
+      }
+
+      return result;
+    }
+
     const responseText = await response.text();
 
     let responseData: unknown = null;
@@ -400,30 +429,15 @@ async function handleRequest(
       }
     }
 
-    if (response.status === 401) {
-      return clearCookies(
-        errorResponse(
-          "انتهت الجلسة، سجّل الدخول من جديد",
-          401,
-        ),
-      );
-    }
-
-    const result =
-      response.status === 204 ||
-      response.status === 205
-        ? new NextResponse(null, {
-            status: response.status,
-            headers: {
-              "Cache-Control": "private, no-store",
-            },
-          })
-        : NextResponse.json(responseData, {
-            status: response.status,
-            headers: {
-              "Cache-Control": "private, no-store",
-            },
-          });
+    const result = NextResponse.json(
+      responseData,
+      {
+        status: response.status,
+        headers: {
+          "Cache-Control": "private, no-store",
+        },
+      },
+    );
 
     if (tokens) {
       setCookies(result, tokens);
