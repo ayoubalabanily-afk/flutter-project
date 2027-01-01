@@ -15,6 +15,7 @@ import { RiderWalletStatementService } from './rider-wallet-statement.service';
 import { RiderPromotionAdminService } from './rider-promotion-admin.service';
 import { DriverIncentiveAdminService } from './driver-incentive-admin.service';
 import { NotificationAdminService } from './notification-admin.service';
+import { NotificationCampaignProcessorService } from './notification-campaign-processor.service';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { NotificationAdminService } from './notification-admin.service';
     RiderPromotionAdminService,
     DriverIncentiveAdminService,
     NotificationAdminService,
+    NotificationCampaignProcessorService,
   ],
   exports: [
     AdminOperationsService,
