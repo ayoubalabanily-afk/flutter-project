@@ -225,6 +225,17 @@ export class NotificationAdminController {
     );
   }
 
+  @Post(':id/send')
+  startCampaign(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') campaignId: string,
+  ) {
+    return this.notifications.startCampaign(
+      req.user.id,
+      this.validateId(campaignId),
+    );
+  }
+
   @Get(':id')
   getCampaign(
     @Req() req: AuthenticatedRequest,
