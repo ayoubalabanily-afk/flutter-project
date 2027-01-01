@@ -6,6 +6,7 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { AdminOperationsController } from './admin-operations.controller';
 import { RiderPromotionAdminController } from './rider-promotion-admin.controller';
 import { DriverIncentiveAdminController } from './driver-incentive-admin.controller';
+import { NotificationAdminController } from './notification-admin.controller';
 
 import { AdminOperationsService } from './admin-operations.service';
 import { CompanyAccountService } from './company-account.service';
@@ -13,6 +14,7 @@ import { RiderWalletAdminService } from './rider-wallet-admin.service';
 import { RiderWalletStatementService } from './rider-wallet-statement.service';
 import { RiderPromotionAdminService } from './rider-promotion-admin.service';
 import { DriverIncentiveAdminService } from './driver-incentive-admin.service';
+import { NotificationAdminService } from './notification-admin.service';
 
 @Module({
   imports: [
@@ -23,6 +25,7 @@ import { DriverIncentiveAdminService } from './driver-incentive-admin.service';
     AdminOperationsController,
     RiderPromotionAdminController,
     DriverIncentiveAdminController,
+    NotificationAdminController,
   ],
   providers: [
     AdminOperationsService,
@@ -31,6 +34,7 @@ import { DriverIncentiveAdminService } from './driver-incentive-admin.service';
     RiderWalletStatementService,
     RiderPromotionAdminService,
     DriverIncentiveAdminService,
+    NotificationAdminService,
   ],
   exports: [
     AdminOperationsService,
@@ -39,6 +43,7 @@ import { DriverIncentiveAdminService } from './driver-incentive-admin.service';
     RiderWalletStatementService,
     RiderPromotionAdminService,
     DriverIncentiveAdminService,
+    NotificationAdminService,
   ],
 })
 export class AdminOperationsModule {}
