@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getApiBaseUrl } from "@/lib/server/api-base-url";
 
-const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ??
-  "http://localhost:3000/api/v1"
-).replace(/\/+$/, "");
+const API_BASE_URL = getApiBaseUrl();
 
 const ACCESS_COOKIE = "mishwar_admin_access";
 const REFRESH_COOKIE = "mishwar_admin_refresh";
