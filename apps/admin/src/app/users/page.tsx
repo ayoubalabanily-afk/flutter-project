@@ -474,7 +474,6 @@ export default function UsersPage() {
           display: "flex",
           flexDirection: "column",
           width: "min(310px, 86vw)",
-          height: "100vh",
           height: "100dvh",
           padding: "22px 16px",
           overflowY: "auto",
