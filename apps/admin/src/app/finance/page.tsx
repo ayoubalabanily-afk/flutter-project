@@ -1143,6 +1143,9 @@ export default function FinancePage() {
           flex-direction: column;
           min-height: 100vh;
           padding: 20px 14px;
+          overflow-y: auto;
+          overscroll-behavior-y: contain;
+          -webkit-overflow-scrolling: touch;
           background: linear-gradient(165deg, #102e45, #0b2032);
           color: #fff;
           box-shadow: 8px 0 30px rgba(10, 32, 48, 0.12);
