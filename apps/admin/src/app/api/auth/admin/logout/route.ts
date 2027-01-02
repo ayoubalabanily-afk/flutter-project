@@ -1,15 +1,12 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import { isSameOriginRequest } from "../../../../../lib/csrf";
 import {
   ADMIN_REFRESH_COOKIE,
   clearAdminSessionCookies,
 } from "../../../../../lib/admin-auth-cookies";
+import { getApiBaseUrl } from "@/lib/server/api-base-url";
 
-const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ??
-  "http://localhost:3000/api/v1"
-).replace(/\/+$/, "");
+const API_BASE_URL = getApiBaseUrl();
 
 export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) {
